@@ -1,3 +1,3 @@
-# playsite
+# PlayGround - HTML One-shots
 
-I honestly dont know what im doing, maybe one day I will. 
+This is just a space to share one-shot HTML files of smaller working apps and proofs of concept. 
