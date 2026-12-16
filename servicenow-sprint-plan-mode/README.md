@@ -28,7 +28,7 @@ Edit the `CFG` block at the top of `content.js`:
 | `pointsField` / `sprintField` | `story_points` / `sprint` | Field names on the story table |
 | `copyDelayMs` | `3000` | Countdown before Copy Story is clicked |
 
-To run on another instance, change `matches` in `manifest.json`.
+It runs on any ServiceNow instance (`*.service-now.com` and `*.servicenowservices.com`). If yours uses a custom domain, add it to `matches` in `manifest.json`. On every other page the script stays idle: it only acts on story forms while the mode is on.
 
 ## How the next sprint is found
 
