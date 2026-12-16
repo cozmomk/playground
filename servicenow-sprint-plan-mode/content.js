@@ -15,8 +15,11 @@
  * Toggle: floating button (bottom-right), or Alt+Shift+S in any ServiceNow frame.
  */
 (() => {
-  if (window.__snSprintPlanLoaded) return;
-  window.__snSprintPlanLoaded = true;
+  // Page window: plain `window` in the extension; `unsafeWindow` if a
+  // userscript manager sandboxes the script.
+  const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  if (W.__snSprintPlanLoaded) return;   // extension + userscript both installed: run once
+  W.__snSprintPlanLoaded = true;
 
   // ---- Settings you may need to tweak --------------------------------------
   const CFG = {
@@ -121,7 +124,7 @@
   }, true);
 
   // ---- ServiceNow helpers --------------------------------------------------
-  const gf = () => window.g_form;
+  const gf = () => W.g_form;
 
   const onStoryForm = () => {
     const g = gf();
@@ -155,7 +158,7 @@
   const api = async (path) => {
     const r = await fetch(path, {
       credentials: "same-origin",
-      headers: { Accept: "application/json", "X-UserToken": window.g_ck || "" }
+      headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
     });
     if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
     return (await r.json()).result;

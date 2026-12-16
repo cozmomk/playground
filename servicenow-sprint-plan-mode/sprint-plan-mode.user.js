@@ -1,0 +1,306 @@
+// ==UserScript==
+// @name         ServiceNow Sprint Plan Mode
+// @namespace    https://github.com/cozmomk/playground
+// @version      2.1.0
+// @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
+// @match        https://*.service-now.com/*
+// @match        https://*.servicenowservices.com/*
+// @run-at       document-idle
+// @grant        none
+// @sandbox      raw
+// @inject-into  page
+// @updateURL    https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js
+// @downloadURL  https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js
+// @homepageURL  https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode
+// ==/UserScript==
+// Generated from content.js: edit content.js, then rebuild this file (see README).
+
+/*
+ * ServiceNow Sprint Plan Mode  v2
+ * Runs in the page's MAIN world (manifest "world": "MAIN") so it can use
+ * ServiceNow's own g_form API and g_ck session token. The v1 script ran in
+ * the extension's isolated world, where g_form does not exist, so it could
+ * only type text into the Sprint box (which ServiceNow ignores on save).
+ *
+ * Flow (per story, while Sprint Plan Mode is ON):
+ *   A. Open a STRY story          -> 3s countdown (Cancel-able), then clicks "Copy Story"
+ *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
+ *      You click Update           -> copy's points are remembered
+ *   C. Original story reappears   -> Sprint = next sprint (green), Points = copy's (yellow), Update (yellow)
+ *      You click Update           -> back to idle
+ *
+ * Toggle: floating button (bottom-right), or Alt+Shift+S in any ServiceNow frame.
+ */
+(() => {
+  // Page window: plain `window` in the extension; `unsafeWindow` if a
+  // userscript manager sandboxes the script.
+  const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+  if (W.__snSprintPlanLoaded) return;   // extension + userscript both installed: run once
+  W.__snSprintPlanLoaded = true;
+
+  // ---- Settings you may need to tweak --------------------------------------
+  const CFG = {
+    table: "rm_story",
+    copyLinkText: ["copy story"],                 // UI action label(s), case-insensitive
+    closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
+    pointsField: "story_points",
+    sprintField: "sprint",
+    copyDelayMs: 3000,                            // countdown before auto-clicking Copy Story
+    workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
+  };
+
+  const KEY_MODE = "sn_spm_mode";
+  const KEY_WF = "sn_spm_workflow";
+  const TAG = "[Sprint Plan Mode]";
+  const log = (...a) => console.info(TAG, ...a);
+
+  log("loaded in", window === window.top ? "TOP frame" : "iframe", location.pathname);
+
+  // ---- State ---------------------------------------------------------------
+  const isOn = () => localStorage.getItem(KEY_MODE) === "true";
+  const setOn = (v) => localStorage.setItem(KEY_MODE, String(v));
+
+  const getWf = () => {
+    try {
+      const wf = JSON.parse(sessionStorage.getItem(KEY_WF));
+      if (wf && Date.now() - (wf.ts || 0) < CFG.workflowTtlMs) return wf;
+    } catch {}
+    return { step: "IDLE" };
+  };
+  const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
+  const resetWf = () => setWf({ step: "IDLE" });
+
+  // ---- UI helpers ----------------------------------------------------------
+  const PALETTE = {
+    green: ["#d4edda", "#28a745", "#155724"],
+    yellow: ["#fff3cd", "#ffc107", "#856404"]
+  };
+  const highlight = (el, color) => {
+    if (!el) return;
+    const [bg, border, fg] = PALETTE[color];
+    el.style.setProperty("background-color", bg, "important");
+    el.style.setProperty("outline", `3px solid ${border}`, "important");
+    el.style.setProperty("color", fg, "important");
+  };
+
+  // Status banner shown inside the frame that holds the story form
+  const banner = (text, action) => {
+    let b = document.getElementById("sn-spm-banner");
+    if (!b) {
+      b = document.createElement("div");
+      b.id = "sn-spm-banner";
+      b.style.cssText =
+        "position:fixed;top:8px;right:8px;z-index:2147483647;max-width:420px;" +
+        "background:#1f2d3d;color:#fff;padding:8px 12px;border-radius:6px;" +
+        "font:600 13px Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.3)";
+      document.body.appendChild(b);
+    }
+    b.textContent = "⚡ " + text + " ";
+    if (action) {
+      const a = document.createElement("button");
+      a.type = "button";
+      a.textContent = action.label;
+      a.style.cssText = "margin-left:8px;padding:2px 8px;border-radius:4px;border:0;cursor:pointer";
+      a.onclick = action.onClick;
+      b.appendChild(a);
+    }
+  };
+  const clearBanner = () => document.getElementById("sn-spm-banner")?.remove();
+
+  // Floating toggle: top frame only
+  const ensureToggle = () => {
+    if (window !== window.top || !document.body) return;
+    let btn = document.getElementById("sn-spm-toggle");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "sn-spm-toggle";
+      btn.type = "button";
+      btn.style.cssText =
+        "position:fixed;bottom:20px;right:24px;z-index:2147483647;padding:10px 16px;" +
+        "border-radius:6px;border:0;color:#fff;font:600 13px Arial,sans-serif;" +
+        "cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)";
+      btn.addEventListener("click", toggle);
+      document.body.appendChild(btn);
+    }
+    btn.textContent = isOn() ? "⚡ Sprint Plan Mode: ON" : "Sprint Plan Mode: OFF";
+    btn.style.backgroundColor = isOn() ? "#28a745" : "#343a40";
+  };
+
+  function toggle() {
+    setOn(!isOn());
+    resetWf();
+    handledKey = null;
+    clearInterval(countdown);
+    log("mode", isOn() ? "ON" : "OFF");
+    ensureToggle();
+    if (!isOn()) clearBanner();
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle(); }
+  }, true);
+
+  // ---- ServiceNow helpers --------------------------------------------------
+  const gf = () => W.g_form;
+
+  const onStoryForm = () => {
+    const g = gf();
+    try { return g && g.getTableName && g.getTableName() === CFG.table; } catch { return false; }
+  };
+
+  const storyNumber = () => (gf().getValue("number") || "").trim();
+
+  const updateButton = () =>
+    document.getElementById("sysverb_update") || document.getElementById("sysverb_update_bottom");
+
+  const findCopyLink = () =>
+    Array.from(document.querySelectorAll("a, button, input[type=button], input[type=submit]"))
+      .find((el) => CFG.copyLinkText.includes((el.textContent || el.value || "").trim().toLowerCase()));
+
+  const setClosedState = () => {
+    const sel = gf().getControl("state");
+    if (!sel || !sel.options) return false;
+    for (const label of CFG.closedStateLabels) {
+      const opt = Array.from(sel.options).find((o) => o.text.trim().toLowerCase() === label);
+      if (opt) {
+        gf().setValue("state", opt.value);
+        highlight(sel, "green");
+        return opt.text.trim();
+      }
+    }
+    return false;
+  };
+
+  // Table API call using the session token ServiceNow exposes as g_ck
+  const api = async (path) => {
+    const r = await fetch(path, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "X-UserToken": W.g_ck || "" }
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status} for ${path}`);
+    return (await r.json()).result;
+  };
+
+  // "BA 2026-12-14" -> "BA 2026-12-28"
+  const nameplus14 = (label) => {
+    const m = (label || "").trim().match(/^(.*?)(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const d = new Date(Date.UTC(+m[2], +m[3] - 1, +m[4] + 14));
+    return m[1] + d.toISOString().slice(0, 10);
+  };
+
+  // Next sprint = same assignment group, earliest start_date after the current one.
+  // Fallback: sprint whose name is the current name's date + 14 days.
+  const findNextSprint = async () => {
+    const curId = gf().getValue(CFG.sprintField);
+    const curName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+    const F = "sys_id,short_description,start_date,end_date,assignment_group";
+
+    if (curId) {
+      const cur = await api(`/api/now/table/rm_sprint/${curId}?sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
+      if (cur && cur.start_date) {
+        let q = `start_date>${cur.start_date}^ORDERBYstart_date`;
+        if (cur.assignment_group) q = `assignment_group=${cur.assignment_group}^` + q;
+        const next = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_limit=1&sysparm_fields=${F}&sysparm_exclude_reference_link=true`);
+        if (next && next[0]) return { id: next[0].sys_id, name: next[0].short_description, from: curName };
+      }
+    }
+    const guess = nameplus14(curName);
+    if (guess) {
+      const hit = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent("short_description=" + guess)}&sysparm_limit=1&sysparm_fields=${F}`);
+      if (hit && hit[0]) return { id: hit[0].sys_id, name: hit[0].short_description, from: curName };
+    }
+    return null;
+  };
+
+  // ---- Workflow ------------------------------------------------------------
+  let handledKey = null;   // stops re-running a step on the same page
+  let countdown = null;
+
+  const processForm = () => {
+    if (!isOn() || !document.body || !onStoryForm()) return;
+    const num = storyNumber();
+    if (!num.startsWith("STRY")) return;
+
+    const wf = getWf();
+    const key = `${wf.step}:${num}`;
+    if (handledKey === key) return;
+    handledKey = key;
+
+    // A: open story -> countdown -> Copy Story
+    if (wf.step === "IDLE") {
+      const link = findCopyLink();
+      if (!link) { banner(`No "Copy Story" link found on ${num}.`); return; }
+      highlight(link, "yellow");
+      let left = Math.ceil(CFG.copyDelayMs / 1000);
+      const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`Skipped ${num}.`); } };
+      banner(`Copying ${num} in ${left}s…`, cancel);
+      countdown = setInterval(() => {
+        left -= 1;
+        if (left > 0) return banner(`Copying ${num} in ${left}s…`, cancel);
+        clearInterval(countdown);
+        setWf({ step: "COPY_OPEN", orig: num });
+        banner(`Copying ${num}…`);
+        link.click();
+      }, 1000);
+      return;
+    }
+
+    // B: the copy is open
+    if (wf.step === "COPY_OPEN") {
+      if (num === wf.orig) {        // copy didn't happen (or we came back): start over
+        resetWf(); handledKey = null; return;
+      }
+      const stateLabel = setClosedState();
+      const pts = gf().getControl(CFG.pointsField);
+      if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
+      const upd = updateButton();
+      if (upd) {
+        highlight(upd, "yellow");
+        upd.addEventListener("click", () => {
+          setWf({ step: "ROLLOVER", orig: wf.orig, points: gf().getValue(CFG.pointsField) });
+        }, { capture: true, once: true });
+      }
+      banner(`Copy ${num}: State → ${stateLabel || "(no Closed option found!)"}. Fix Points, then click Update.`);
+      return;
+    }
+
+    // C: back on the original
+    if (wf.step === "ROLLOVER") {
+      if (num !== wf.orig) {
+        banner(`Waiting for ${wf.orig} to reopen.`, { label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); } });
+        return;
+      }
+      if (wf.points !== undefined && wf.points !== "") {
+        gf().setValue(CFG.pointsField, wf.points);
+        highlight(gf().getControl(CFG.pointsField), "yellow");
+      }
+      const upd = updateButton();
+      if (upd) {
+        highlight(upd, "yellow");
+        upd.addEventListener("click", () => resetWf(), { capture: true, once: true });
+      }
+      banner(`${num}: looking up next sprint…`);
+      findNextSprint()
+        .then((next) => {
+          if (!next) {
+            highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+            banner(`${num}: couldn't find the next sprint — pick it with the 🔍, then Update.`);
+            return;
+          }
+          gf().setValue(CFG.sprintField, next.id, next.name);
+          highlight(gf().getDisplayBox(CFG.sprintField), "green");
+          banner(`${num}: Sprint ${next.from} → ${next.name}, Points → ${wf.points || "(unchanged)"}. Review, then Update.`);
+        })
+        .catch((err) => {
+          console.error(TAG, err);
+          highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+          banner(`${num}: sprint lookup failed (${err.message}). Pick it manually, then Update.`);
+        });
+    }
+  };
+
+  const tick = () => { ensureToggle(); processForm(); };
+  tick();
+  setInterval(tick, 500);
+})();
