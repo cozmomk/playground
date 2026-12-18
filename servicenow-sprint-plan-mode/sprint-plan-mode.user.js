@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.0.2
+// @version      3.1.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.0.2";
+  const VERSION = "3.1.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -61,6 +61,12 @@
     enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
     boardCards: true,                             // points badge + "Copy to next sprint" on board cards
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
+    // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
+    cardMissingFields: [
+      { field: "enhancement", label: "Enhancement", icon: "E" },
+      { field: "theme", label: "Theme", icon: "T" },
+      { field: "product", label: "Product", icon: "P" }
+    ],
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -1139,13 +1145,15 @@
     cardFetching = true;
     cardFetchAt = Date.now();
     const q = encodeURIComponent(`numberIN${nums.join(",")}`);
-    api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state` +
+    const extra = CFG.cardMissingFields.map((m) => m.field).join(",");
+    api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra}` +
       `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${nums.length}`)
       .then((rows) => {
         for (const r of rows || []) {
           const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
           const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
-          cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state") };
+          cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
+            empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field) };
         }
       })
       .catch((err) => log("card lookup failed", err.message))
@@ -1210,7 +1218,7 @@
     const cards = findCards();
     const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
     if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)].slice(0, 200));
-    else if (Date.now() - cardFetchAt > 60000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))].slice(0, 200));
+    else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))].slice(0, 200));
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
@@ -1236,8 +1244,27 @@
         go.className = "spm-btn spm-roll";
         go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
         go.style.cssText = `padding:0 6px;font-size:13px;line-height:18px;color:${C.navy};background:#e8f0f7;border-color:#c9d6e2`;
-        tools.append(pill, go);
+        const miss = mk(document, "span", "", "display:inline-flex;gap:2px");
+        miss.className = "spm-miss";
+        tools.append(miss, pill, go);
         leaf.before(tools);
+      }
+      // Missing-field icons (fields marked "not needed" for this story are left out)
+      const miss = tools.querySelector(".spm-miss");
+      if (miss) {
+        const closed = CFG.noRolloverStates.test(info.stateLabel || "");
+        const list = closed ? [] : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field));
+        const key = list.map((m) => m.field).join(",");
+        if (miss.dataset.key !== key) {
+          miss.dataset.key = key;
+          miss.replaceChildren(...list.map((m) => {
+            const i = mk(document, "span", m.icon, "display:inline-flex;align-items:center;justify-content:center;" +
+              `width:15px;height:15px;border-radius:50%;background:${C.red};color:#fff;font:700 9px ${FONT};cursor:help`);
+            i.title = `Missing ${m.label}`;
+            return i;
+          }));
+          miss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+        }
       }
       const pill = tools.querySelector(".spm-pts");
       if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
