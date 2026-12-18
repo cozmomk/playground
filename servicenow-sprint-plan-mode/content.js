@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.3.0";
+  const VERSION = "3.3.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1224,15 +1224,16 @@
         tools.dataset.num = num;
         tools.dataset.inst = INSTANCE;
         stopCardEvents(tools);
-        const pill = mk(document, "span", "", "border:1px solid #b6bec5;border-radius:10px;padding:0 7px;font-size:12px;" +
-          `color:${C.text};background:#fff;cursor:text;white-space:nowrap`);
+        const pill = mk(document, "span", "", "border:1px solid currentColor;border-radius:10px;padding:0 7px;font-size:12px;" +
+          "color:inherit;background:transparent;opacity:.8;cursor:text;white-space:nowrap");
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         const go = smallButton("⇥", () => startRollover(num, leaf), document);
         go.className = "spm-btn spm-roll";
         go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
-        go.style.cssText = `padding:0 6px;font-size:13px;line-height:18px;color:${C.navy};background:#e8f0f7;border-color:#c9d6e2`;
+        go.style.cssText = "padding:0 6px;font-size:13px;line-height:18px;color:inherit;background:transparent;" +
+          "border:1px solid currentColor;border-radius:3px;opacity:.8;cursor:pointer";
         const miss = mk(document, "span", "", "display:inline-flex;gap:2px");
         miss.className = "spm-miss";
         tools.append(miss, pill, go);
@@ -1258,16 +1259,10 @@
       const pill = tools.querySelector(".spm-pts");
       if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
       const go = tools.querySelector(".spm-roll");
-      if (go) {
-        go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
-        const on = isOn();
-        if (go.disabled === on) {   // state changed: enable/disable
-          go.disabled = !on;
-          go.style.opacity = on ? "1" : ".35";
-          go.style.cursor = on ? "pointer" : "not-allowed";
-          go.title = on ? "Copy to next sprint: opens this card and starts the rollover side by side"
-            : "Copy to next sprint: turn on Sprint Plan Mode to use";
-        }
+      if (go) {   // only while the mode is on, and not on finished stories
+        const show = isOn() && !CFG.noRolloverStates.test(info.stateLabel || "");
+        go.style.display = show ? "" : "none";
+        go.disabled = !show;
       }
     }
   };
@@ -1289,21 +1284,40 @@
   const fmtTotal = (v) => `${Math.round(v * 10) / 10} pts`;
   const putTotal = (anchor, where, kind, value, title) => {
     if (!anchor) return;
+    if (where === "after") {
+      for (const old of anchor.parentElement ? anchor.parentElement.querySelectorAll(`:scope > .spm-total-${kind}`) : []) {
+        if (old !== anchor.nextElementSibling) old.remove();
+      }
+    }
     const existing = where === "after" ? anchor.nextElementSibling : anchor.firstElementChild;
     let t = existing && existing.classList.contains("spm-total") ? existing : null;
     if (!t) {
       t = mk(document, "span");
       t.className = `spm-ui spm-total spm-total-${kind}`;
+      // No colours or fonts of our own: inherit the board's (theme / user settings)
       t.style.cssText = kind === "cell"
-        ? `display:block;text-align:right;margin:2px 6px 0 0;font:600 12px ${FONT};color:#fff;opacity:.9`
-        : `display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:rgba(3,45,66,.12);` +
-          `color:${C.navy};font:700 12px ${FONT};vertical-align:middle;white-space:nowrap`;
+        ? "display:block;text-align:right;margin:2px 6px 0 0;color:inherit;font:inherit;font-size:.9em;font-weight:600;opacity:.75"
+        : "display:inline-block;margin-left:8px;color:inherit;font:inherit;font-weight:600;opacity:.8;" +
+          "vertical-align:baseline;white-space:nowrap";
       stopCardEvents(t);
       where === "after" ? anchor.after(t) : anchor.prepend(t);
     }
     const text = (kind === "cell" ? "" : "Σ ") + fmtTotal(value);
     if (t.textContent !== text) t.textContent = text;
     if (t.title !== title) t.title = title;
+  };
+  // Put header totals after the header's own count ("Draft 27 Σ 120 pts"): skip past numeric
+  // siblings that follow the title (and, if there are none, ones next to its parent).
+  const afterCount = (title) => {
+    if (!title) return null;
+    const numeric = (n) => n && !n.classList.contains("spm-total") && /^\d+$/.test(n.textContent.trim());
+    for (const start of [title, title.parentElement]) {
+      if (!start) continue;
+      let anchor = start, n = start.nextElementSibling;
+      while (numeric(n)) { anchor = n; n = n.nextElementSibling; }
+      if (anchor !== start) return anchor;
+    }
+    return title;
   };
   const boardTotals = () => {
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
@@ -1323,11 +1337,11 @@
         }
         putTotal(cell, "prepend", "cell", cellTotal, "Points of the visible cards in this column of this swimlane");
       }
-      putTotal(sl.querySelector(".vtb-swimlane-header-title"), "after", "lane", laneTotal,
+      putTotal(afterCount(sl.querySelector(".vtb-swimlane-header-title")), "after", "lane", laneTotal,
         "Points of the visible cards in this swimlane, all columns");
     }
     for (const h of document.querySelectorAll("li.v-lane-header-item")) {
-      putTotal(h.querySelector(".vtb-lane-header-title"), "after", "col", colTotals[h.id] || 0,
+      putTotal(afterCount(h.querySelector(".vtb-lane-header-title")), "after", "col", colTotals[h.id] || 0,
         "Points of the visible cards in this column, all swimlanes");
     }
   };
