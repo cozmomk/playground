@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.0.0
+// @version      3.0.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.0.0";
+  const VERSION = "3.0.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1121,7 +1121,8 @@
       const leaf = t.parentElement;
       if (!leaf || leaf.closest(".spm-ui, .modal, #sn-spm-solo-popup")) continue;
       // the card: nearest ancestor that looks like one, else the first box of card size
-      let card = leaf.closest('[class*="card"]:not([class*="cards"]), li, [draggable="true"]');
+      // (start above the number itself: its own class can contain "card", e.g. "card-number")
+      let card = leaf.parentElement && leaf.parentElement.closest('[class*="card"]:not([class*="cards"]), li, [draggable="true"]');
       if (!card) {
         for (let n = leaf.parentElement; n && n !== document.body; n = n.parentElement) {
           const r = n.getBoundingClientRect();
@@ -1215,7 +1216,12 @@
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
-      let tools = card.querySelector(".spm-card-tools");
+      // The badge always sits right before the number. Look for it there (not by searching the
+      // card), and remove any extra copies next to the number.
+      const siblings = leaf.parentElement ? [...leaf.parentElement.children].filter((n) => n.classList.contains("spm-card-tools")) : [];
+      let tools = leaf.previousElementSibling && leaf.previousElementSibling.classList.contains("spm-card-tools")
+        ? leaf.previousElementSibling : null;
+      for (const extra of siblings) if (extra !== tools) extra.remove();
       if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
         tools?.remove();
         tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:4px;margin-right:6px;vertical-align:middle");
