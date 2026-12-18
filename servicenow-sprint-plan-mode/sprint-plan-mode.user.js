@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.2.0
+// @version      2.3.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,8 +35,10 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  if (W.__snSprintPlanLoaded) return;   // extension + userscript both installed: run once
-  W.__snSprintPlanLoaded = true;
+  const VERSION = "2.3.0";
+  const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
+  if (prior === VERSION) return;          // same version twice (extension + userscript): run once
+  W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
 
   // ---- Settings you may need to tweak --------------------------------------
   const CFG = {
@@ -51,14 +53,43 @@
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
-  const KEY_MODE = "sn_spm_mode";
+  const KEY_MODE = "sn_spm_on";
+  // On/off flags of older versions (v1.0 Claude-chat extension; v2.0-2.2). Older versions
+  // auto-clicked Copy Story and could loop; we keep their flags OFF so they stay idle.
+  const OLD_MODE_KEYS = ["sn_vtb_sprint_plan_mode", "sn_spm_mode"];
+  const OLD_BUTTON_IDS = ["sn-sprint-plan-toggle", "sn-spm-toggle"];
   const KEY_WF = "sn_spm_workflow";
   const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
   const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
   const log = (...a) => console.info(TAG, ...a);
 
-  log("loaded in", window === window.top ? "TOP frame" : "iframe", location.pathname);
+  log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
+
+  // ---- Older copies: switch them off and warn -------------------------------
+  let oldFound = prior && prior !== VERSION ? `older v2 script (${prior === true ? "v2.0-2.2" : prior})` : "";
+  const suppressOldVersions = () => {
+    for (const k of OLD_MODE_KEYS) if (localStorage.getItem(k) !== "false") localStorage.setItem(k, "false");
+    for (const id of OLD_BUTTON_IDS) {
+      const b = document.getElementById(id);
+      if (b && b.style.display !== "none") {
+        b.style.setProperty("display", "none", "important");
+        oldFound = oldFound || (id === "sn-sprint-plan-toggle" ? "original v1.0 extension" : "older v2 script");
+      }
+    }
+    if (!oldFound || !document.body || document.getElementById("sn-spm-warn")) return;
+    console.warn(TAG, "Found and switched off:", oldFound);
+    const w = document.createElement("div");
+    w.id = "sn-spm-warn";
+    w.style.cssText =
+      "position:fixed;bottom:70px;right:24px;z-index:2147483647;max-width:360px;background:#b00020;" +
+      "color:#fff;padding:10px 14px;border-radius:6px;font:600 13px Arial,sans-serif;" +
+      "box-shadow:0 4px 12px rgba(0,0,0,.3)";
+    w.textContent = `⚠ Another Sprint Plan Mode is installed (${oldFound}). It has been switched off, ` +
+      "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".";
+    document.body.appendChild(w);
+  };
+  suppressOldVersions();
 
   // ---- State ---------------------------------------------------------------
   const isOn = () => localStorage.getItem(KEY_MODE) === "true";
@@ -130,10 +161,10 @@
   // Floating toggle: top frame only
   const ensureToggle = () => {
     if (window !== window.top || !document.body) return;
-    let btn = document.getElementById("sn-spm-toggle");
+    let btn = document.getElementById("sn-spm-toggle-v2");
     if (!btn) {
       btn = document.createElement("button");
-      btn.id = "sn-spm-toggle";
+      btn.id = "sn-spm-toggle-v2";
       btn.type = "button";
       btn.style.cssText =
         "position:fixed;bottom:20px;right:24px;z-index:2147483647;padding:10px 16px;" +
@@ -352,7 +383,7 @@
     }
   };
 
-  const tick = () => { ensureToggle(); processForm(); };
+  const tick = () => { suppressOldVersions(); ensureToggle(); processForm(); };
   tick();
   setInterval(tick, 500);
 })();
