@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.4.0";
+  const VERSION = "2.5.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -141,8 +141,13 @@
     green: ["#d4edda", "#28a745", "#155724"],
     yellow: ["#fff3cd", "#ffc107", "#856404"]
   };
+  const touched = new Map();   // element -> its original inline styles, restored on OFF
   const highlight = (el, color) => {
     if (!el) return;
+    if (!touched.has(el)) {
+      touched.set(el, ["background-color", "outline", "color"].map((p) =>
+        [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
+    }
     const [bg, border, fg] = PALETTE[color];
     el.style.setProperty("background-color", bg, "important");
     el.style.setProperty("outline", `3px solid ${border}`, "important");
@@ -186,14 +191,73 @@
     return a;
   };
 
-  // Status message for the current step
-  const banner = (text, action) => {
-    const b = dockBox("sn-spm-banner", "#1f2d3d");
-    b.textContent = "⚡ " + text + " ";
-    if (action) b.appendChild(smallButton(action.label, action.onClick));
-    b.appendChild(smallButton("×", () => b.remove()));
+  // ---- Activity log + status box ------------------------------------------
+  // Every change the script makes (or sees you make) is logged for this tab, and the status
+  // box shows the latest one, the next thing to do, and an expandable history.
+  const KEY_LOG = "sn_spm_log";
+  const KEY_LOG_OPEN = "sn_spm_log_open";
+  const getLog = () => {
+    try { return JSON.parse(sessionStorage.getItem(KEY_LOG)) || []; } catch { return []; }
   };
-  const clearBanner = () => document.getElementById("sn-spm-banner")?.remove();
+  const logEvent = (msg, onceKey) => {
+    const l = getLog();
+    if (onceKey && l.some((e) => e.k === onceKey)) return;   // don't repeat on page reloads
+    l.push({ t: Date.now(), msg, k: onceKey || null });
+    sessionStorage.setItem(KEY_LOG, JSON.stringify(l.slice(-40)));
+    log(msg);
+    renderBanner();
+  };
+  const el = (tag, text, css) => {
+    const e = document.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
+  };
+  const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
+  let current = null;   // { text, action } of the current "Next:" instruction
+  const renderBanner = () => {
+    if (!current || !isOn() || !document.body) return;
+    const b = dockBox("sn-spm-banner", "#1f2d3d");
+    b.replaceChildren();
+    const l = getLog();
+    const last = l[l.length - 1];
+    if (last) b.appendChild(el("div", `✔ ${last.msg}`, "font-weight:400;opacity:.9;margin-bottom:6px"));
+    const next = el("div");
+    next.appendChild(el("span", "⚡ Next: ", "color:#ffc107"));
+    next.appendChild(el("span", current.text));
+    if (current.action) next.appendChild(smallButton(current.action.label, current.action.onClick));
+    next.appendChild(smallButton("×", () => clearBanner()));
+    b.appendChild(next);
+    if (l.length) {
+      const open = sessionStorage.getItem(KEY_LOG_OPEN) === "1";
+      const t = el("div", `${open ? "▾" : "▸"} History (${l.length})`,
+        "margin-top:6px;font-weight:400;opacity:.8;cursor:pointer;user-select:none");
+      t.onclick = () => { sessionStorage.setItem(KEY_LOG_OPEN, open ? "0" : "1"); renderBanner(); };
+      b.appendChild(t);
+      if (open) {
+        const list = el("div", "", "margin-top:4px;max-height:180px;overflow:auto;font-weight:400;font-size:12px");
+        for (const e of l.slice().reverse()) list.appendChild(el("div", `${hhmm(e.t)}  ${e.msg}`, "padding:2px 0"));
+        b.appendChild(list);
+      }
+    }
+  };
+  const banner = (text, action) => { current = { text, action }; renderBanner(); };
+  const clearBanner = () => { current = null; document.getElementById("sn-spm-banner")?.remove(); };
+
+  // Turning the mode off removes everything the script added to the page
+  const cleanupUi = () => {
+    clearInterval(countdown);
+    for (const [node, saved] of touched) {
+      for (const [prop, val, prio] of saved) val ? node.style.setProperty(prop, val, prio) : node.style.removeProperty(prop);
+    }
+    touched.clear();
+    document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
+    document.getElementById("sn-spm-copy-btn")?.remove();
+    document.getElementById("sn-spm-dock")?.remove();
+    current = null;
+    handledKey = null;
+  };
 
   // Floating toggle: top frame only
   const ensureToggle = () => {
@@ -224,7 +288,7 @@
     clearInterval(countdown);
     log("mode", isOn() ? "ON" : "OFF", "via", source);
     ensureToggle();
-    if (!isOn()) clearBanner();
+    if (!isOn()) cleanupUi();
   }
 
   document.addEventListener("keydown", (e) => {
@@ -254,9 +318,10 @@
     for (const label of CFG.closedStateLabels) {
       const opt = Array.from(sel.options).find((o) => o.text.trim().toLowerCase() === label);
       if (opt) {
+        const from = sel.options[sel.selectedIndex]?.text.trim() || "(empty)";
         gf().setValue("state", opt.value);
         highlight(sel, "green");
-        return opt.text.trim();
+        return { from, to: opt.text.trim() };
       }
     }
     return false;
@@ -379,7 +444,8 @@
     // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
       const link = findCopyLink();
-      if (!link) { banner(`No "Copy Story" link found on ${num}.`); return; }
+      if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
+      const sd = gf().getValue("short_description") || "";
 
       // Whoever clicks Copy Story (you, the header button, or auto-click), this records it
       let armed = false;
@@ -388,10 +454,12 @@
         armed = true;
         highlight(link, "yellow");
         link.addEventListener("click", () => {
+          if (!isOn()) return;
           clearInterval(countdown);
           markCopied(num);
           setWf({ step: "COPY_OPEN", orig: num });
-          banner(`Copying ${num}…`);
+          logEvent(`Copy Story clicked on ${num}${sd ? ` "${sd}"` : ""}`);
+          banner("wait for ServiceNow to open the copy.");
         }, { capture: true, once: true });
       };
 
@@ -404,27 +472,28 @@
 
       const prev = copiedAt(num);
       if (prev) {
-        banner(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Not copying again.`, {
-          label: "Copy again",
-          onClick: () => { arm(); banner(`Click Copy Story to copy ${num} again.`); }
-        });
+        banner(`nothing. ${num} was already copied at ${hhmm(prev)}, so it won't be copied again. ` +
+          "Use Copy Story (top bar) only if you really need a second copy.");
         return;
       }
 
       arm();
-      if (!CFG.autoClickCopy) { banner(`${num}: click Copy Story (top bar) to start.`); return; }
+      if (!CFG.autoClickCopy) {
+        banner(`click the yellow Copy Story button in the top bar to make a closed copy of ${num}.`);
+        return;
+      }
 
       const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
       if (Date.now() - last < 60 * 1000) {
-        banner(`${num}: auto-copy paused (max one per minute). Click Copy Story yourself.`);
+        banner(`click Copy Story in the top bar (auto-copy is paused: max one per minute).`);
         return;
       }
       let left = Math.ceil(CFG.copyDelayMs / 1000);
-      const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`Skipped ${num}.`); } };
-      banner(`Copying ${num} in ${left}s…`, cancel);
+      const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`nothing; ${num} was skipped.`); } };
+      banner(`copying ${num} in ${left}s…`, cancel);
       countdown = setInterval(() => {
         left -= 1;
-        if (left > 0) return banner(`Copying ${num} in ${left}s…`, cancel);
+        if (left > 0) return banner(`copying ${num} in ${left}s…`, cancel);
         clearInterval(countdown);
         localStorage.setItem(KEY_LAST_AUTO, String(Date.now()));
         link.click();
@@ -437,56 +506,74 @@
       if (num === wf.orig) {
         // ServiceNow showed the original again instead of the copy. Never start over by
         // ourselves (that re-copied in a loop in v2.1); wait for the copy or a manual reset.
-        banner(`Waiting for the copy of ${num} to open. Open it from the board, or reset.`, {
+        banner(`open the new copy of ${num} from the board (ServiceNow showed the original again), or Reset to start over.`, {
           label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); }
         });
         return;
       }
-      const stateLabel = setClosedState();
+      const copySd = gf().getValue("short_description") || "";
+      logEvent(`${wf.orig} copied → ${num}${copySd ? ` "${copySd}"` : ""}`, `copied:${num}`);
+      const st = setClosedState();
+      if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
       const pts = gf().getControl(CFG.pointsField);
       if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
       const upd = updateButton();
       if (upd) {
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
-          setWf({ step: "ROLLOVER", orig: wf.orig, points: gf().getValue(CFG.pointsField) });
+          if (!isOn()) return;
+          const points = gf().getValue(CFG.pointsField);
+          setWf({ step: "ROLLOVER", orig: wf.orig, copy: num, points });
+          logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
         }, { capture: true, once: true });
       }
-      banner(`Copy ${num}: State → ${stateLabel || "(no Closed option found!)"}. Fix Points, then click Update.`);
+      banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
+        `set Points (yellow) to the actual points, then click Update (yellow) to save and close the copy. ` +
+        `${wf.orig} will reopen for the sprint change.`);
       return;
     }
 
     // C: back on the original
     if (wf.step === "ROLLOVER") {
       if (num !== wf.orig) {
-        banner(`Waiting for ${wf.orig} to reopen.`, { label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); } });
+        banner(`open ${wf.orig} (the original) to move it to the next sprint, or Reset to start over.`, { label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); } });
         return;
       }
       if (wf.points !== undefined && wf.points !== "") {
+        const oldPts = gf().getValue(CFG.pointsField) || "";
         gf().setValue(CFG.pointsField, wf.points);
         highlight(gf().getControl(CFG.pointsField), "yellow");
+        if (String(oldPts) !== String(wf.points)) {
+          logEvent(`${num} points changed from ${oldPts || "(empty)"} to ${wf.points} to match ${wf.copy || "the copy"} (not saved yet)`, `pts:${num}:${wf.points}`);
+        }
       }
       const upd = updateButton();
       if (upd) {
         highlight(upd, "yellow");
-        upd.addEventListener("click", () => resetWf(), { capture: true, once: true });
+        upd.addEventListener("click", () => {
+          if (!isOn()) return;
+          const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+          logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
+          resetWf();
+        }, { capture: true, once: true });
       }
-      banner(`${num}: looking up next sprint…`);
+      banner(`wait: looking up the next sprint for ${num}…`);
       findNextSprint()
         .then((next) => {
           if (!next) {
             highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
-            banner(`${num}: couldn't find the next sprint — pick it with the 🔍, then Update.`);
+            banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (it couldn't be found automatically), check Points (yellow), then click Update.`);
             return;
           }
           gf().setValue(CFG.sprintField, next.id, next.name);
           highlight(gf().getDisplayBox(CFG.sprintField), "green");
-          banner(`${num}: Sprint ${next.from} → ${next.name}, Points → ${wf.points || "(unchanged)"}. Review, then Update.`);
+          logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint:${num}:${next.id}`);
+          banner(`check Sprint (green) and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`);
         })
         .catch((err) => {
           console.error(TAG, err);
           highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
-          banner(`${num}: sprint lookup failed (${err.message}). Pick it manually, then Update.`);
+          banner(`pick the next sprint for ${num} with the 🔍 next to Sprint (lookup failed: ${err.message}), check Points (yellow), then click Update.`);
         });
     }
   };
@@ -496,6 +583,7 @@
     const now = isOn();
     if (lastMode !== null && now !== lastMode) {
       log(`mode is now ${now ? "ON" : "OFF"} (stored value: ${localStorage.getItem(KEY_MODE)}, cookie: ${readCookie()})`);
+      if (now) handledKey = null; else cleanupUi();
     }
     lastMode = now;
   };
