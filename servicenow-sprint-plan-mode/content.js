@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.8.0";
+  const VERSION = "2.8.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -595,8 +595,18 @@
       `width:${w}px !important;height:${r0.height}px !important;margin:0 !important;` +
       "transform:none !important;max-width:none !important";
     if (mainSide === "right") pop.style.setProperty("left", `${rightX}px`, "important");
-    const z = parseInt(pw.getComputedStyle(pop).zIndex, 10);
-    return { pd, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height, z: Number.isFinite(z) ? z : 1050 };
+    // ServiceNow's popup sits in a full-board layer (div.modal, position:fixed, z-index 1060).
+    // The second popup goes inside that layer, so it is drawn on top of the board like the
+    // first one and ServiceNow treats it as part of the popup (focus, clicks).
+    let layer = null, zMax = 0;
+    for (let n = pop.parentElement; n && n !== pd.body; n = n.parentElement) {
+      const cs = pw.getComputedStyle(n);
+      const z = parseInt(cs.zIndex, 10);
+      if (Number.isFinite(z)) zMax = Math.max(zMax, z);
+      if (!layer && cs.position === "fixed") layer = n;
+    }
+    return { pd, layer, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height,
+      z: layer ? 1 : Math.max(zMax, 1050) + 1 };
   };
   const restorePopups = (doc) => {
     try {
@@ -651,12 +661,15 @@
       head.appendChild(cardHead(other.role, other.num, other.sd, ro, pd));
       const f = mk(pd, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
       f.id = "sn-spm-ref-frame";
-      const view = new URLSearchParams(location.search).get("sysparm_view") ||
+      let view = "";
+      try { view = gf().getViewName() || ""; } catch {}
+      view = view || new URLSearchParams(location.search).get("sysparm_view") ||
         document.getElementById("sysparm_view")?.value || "";
       f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}` + (view ? `&sysparm_view=${encodeURIComponent(view)}` : "");
       rp.append(head, f);
-      pd.body.appendChild(rp);
     }
+    const host = place.layer || pd.body;
+    if (rp.parentElement !== host) host.appendChild(rp);
     rp.style.cssText = `position:fixed;left:${place.x}px;top:${place.top}px;width:${place.w}px;height:${place.h}px;` +
       `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
       "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
