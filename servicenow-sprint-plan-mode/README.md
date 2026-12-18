@@ -2,11 +2,13 @@
 
 Helps with sprint-planning rollover on ServiceNow Visual Task Boards:
 
-1. Open a `STRY…` story → after a 3-second countdown (with a **Skip this story** button) it clicks **Copy Story**.
+1. Open a `STRY…` story → **Copy Story** is highlighted yellow. Click it yourself. (Auto-clicking is off by default; see `autoClickCopy`.)
 2. On the copy → State is set to Closed/Complete (green); Points and **Update** are highlighted yellow. Fix the points and click Update.
 3. Back on the original → Sprint is set to the next sprint (green), Points are copied from the copy (yellow), **Update** is highlighted yellow. Review and click Update.
 
 A status bar in the top-right of the form shows which step you are on.
+
+**Duplicate-copy safeguards (v2.2):** the script never clicks Copy Story twice for the same story within 12 hours, and if ServiceNow shows the original again instead of the copy, it waits (with a **Reset** button) instead of starting over. Version 2.1 started over in that case, which created copies in a loop.
 
 ## Install
 
@@ -43,7 +45,9 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `copyLinkText` | `["copy story"]` | Label of the copy UI action |
 | `closedStateLabels` | `["closed", "complete", "closed complete"]` | State option to choose on the copy (first match wins) |
 | `pointsField` / `sprintField` | `story_points` / `sprint` | Field names on the story table |
-| `copyDelayMs` | `3000` | Countdown before Copy Story is clicked |
+| `autoClickCopy` | `false` | `true` = click Copy Story for you after a countdown (max one auto-click per minute) |
+| `copyDelayMs` | `3000` | Countdown length when `autoClickCopy` is on |
+| `copyGuardMs` | 12 hours | A story copied within this time is never copied again; the status bar offers **Copy again** |
 
 It runs on any ServiceNow instance (`*.service-now.com` and `*.servicenowservices.com`). If yours uses a custom domain, add it to `matches` in `manifest.json`. On every other page the script stays idle: it only acts on story forms while the mode is on.
 

@@ -6,7 +6,7 @@
  * only type text into the Sprint box (which ServiceNow ignores on save).
  *
  * Flow (per story, while Sprint Plan Mode is ON):
- *   A. Open a STRY story          -> 3s countdown (Cancel-able), then clicks "Copy Story"
+ *   A. Open a STRY story          -> "Copy Story" highlighted; YOU click it (no auto-click by default)
  *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
  *      You click Update           -> copy's points are remembered
  *   C. Original story reappears   -> Sprint = next sprint (green), Points = copy's (yellow), Update (yellow)
@@ -28,12 +28,16 @@
     closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
     pointsField: "story_points",
     sprintField: "sprint",
-    copyDelayMs: 3000,                            // countdown before auto-clicking Copy Story
+    autoClickCopy: false,                         // true = click Copy Story for you after a countdown
+    copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
+    copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
   const KEY_MODE = "sn_spm_mode";
   const KEY_WF = "sn_spm_workflow";
+  const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
+  const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
   const log = (...a) => console.info(TAG, ...a);
 
@@ -52,6 +56,22 @@
   };
   const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
   const resetWf = () => setWf({ step: "IDLE" });
+
+  // Stories already copied (guards against duplicate copies, even across reloads and tabs)
+  const getCopied = () => {
+    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
+  };
+  const markCopied = (num) => {
+    const c = getCopied();
+    const now = Date.now();
+    for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
+    c[num] = now;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
+  };
+  const copiedAt = (num) => {
+    const t = getCopied()[num];
+    return t && Date.now() - t < CFG.copyGuardMs ? t : 0;
+  };
 
   // ---- UI helpers ----------------------------------------------------------
   const PALETTE = {
@@ -210,11 +230,39 @@
     if (handledKey === key) return;
     handledKey = key;
 
-    // A: open story -> countdown -> Copy Story
+    // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
       const link = findCopyLink();
       if (!link) { banner(`No "Copy Story" link found on ${num}.`); return; }
-      highlight(link, "yellow");
+
+      // Whoever clicks Copy Story (you, or the optional auto-click), this records it
+      const arm = () => {
+        highlight(link, "yellow");
+        link.addEventListener("click", () => {
+          clearInterval(countdown);
+          markCopied(num);
+          setWf({ step: "COPY_OPEN", orig: num });
+          banner(`Copying ${num}…`);
+        }, { capture: true, once: true });
+      };
+
+      const prev = copiedAt(num);
+      if (prev) {
+        banner(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Not copying again.`, {
+          label: "Copy again",
+          onClick: () => { arm(); banner(`Click Copy Story to copy ${num} again.`); }
+        });
+        return;
+      }
+
+      arm();
+      if (!CFG.autoClickCopy) { banner(`${num}: click Copy Story to start.`); return; }
+
+      const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
+      if (Date.now() - last < 60 * 1000) {
+        banner(`${num}: auto-copy paused (max one per minute). Click Copy Story yourself.`);
+        return;
+      }
       let left = Math.ceil(CFG.copyDelayMs / 1000);
       const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`Skipped ${num}.`); } };
       banner(`Copying ${num} in ${left}s…`, cancel);
@@ -222,8 +270,7 @@
         left -= 1;
         if (left > 0) return banner(`Copying ${num} in ${left}s…`, cancel);
         clearInterval(countdown);
-        setWf({ step: "COPY_OPEN", orig: num });
-        banner(`Copying ${num}…`);
+        localStorage.setItem(KEY_LAST_AUTO, String(Date.now()));
         link.click();
       }, 1000);
       return;
@@ -231,8 +278,13 @@
 
     // B: the copy is open
     if (wf.step === "COPY_OPEN") {
-      if (num === wf.orig) {        // copy didn't happen (or we came back): start over
-        resetWf(); handledKey = null; return;
+      if (num === wf.orig) {
+        // ServiceNow showed the original again instead of the copy. Never start over by
+        // ourselves (that re-copied in a loop in v2.1); wait for the copy or a manual reset.
+        banner(`Waiting for the copy of ${num} to open. Open it from the board, or reset.`, {
+          label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); }
+        });
+        return;
       }
       const stateLabel = setClosedState();
       const pts = gf().getControl(CFG.pointsField);
