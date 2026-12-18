@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.8.1
+// @version      2.9.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.8.1";
+  const VERSION = "2.9.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -53,6 +53,11 @@
     requiredFields: ["enhancement", "theme", "product", "project"], // outlined red when empty (never blocks)
     sideBySide: true,                             // copy on the left, original on the right
     notesField: "work_notes",                     // the copy's "Notes on progress or actions taken"
+    // Condensed view: only these fields stay visible on the story forms ("Show all fields" undoes it)
+    condensedFields: ["number", "theme", "epic", "state", "story_points", "sprint", "product", "release",
+      "assignment_group", "assigned_to", "project", "project_phase", "short_description", "description",
+      "work_notes", "enhancement"],
+    moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -292,8 +297,10 @@
   const hhmm = (t) => new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 
   let current = null;   // { text, action } of the current "Next:" instruction
+  let renderedLogLen = -1;
   const renderBanner = () => {
     if (!current || !isOn() || !document.body) return;
+    renderedLogLen = getLog().length;
     const doc = H();
     const b = dockBox("sn-spm-banner");
     b.replaceChildren();
@@ -345,6 +352,7 @@
   const isStoryFrame = () => { try { return onStoryForm() && !isRefFrame(); } catch { return false; } };
   const beatDock = () => {
     if (!current || !isStoryFrame()) return;
+    if (getLog().length !== renderedLogLen) renderBanner();   // e.g. the ORIGINAL popup logged a change
     const d = H().getElementById("sn-spm-dock");
     if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
   };
@@ -372,6 +380,7 @@
     removeSplit();
     reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
+    restoreCondensed();
     noteBox = null;
     current = null;
     handledKey = null;
@@ -491,20 +500,33 @@
   };
 
   // ---- Required fields (outlined red when empty; never blocks) --------------
+  // A field can be dismissed per story ("not needed"), e.g. stories without a project.
+  const KEY_DISMISS = "sn_spm_dismissed";
+  const INSTANCE = Math.random().toString(36).slice(2);   // this page's script run
+  const getDismissed = () => { try { return JSON.parse(localStorage.getItem(KEY_DISMISS)) || {}; } catch { return {}; } };
+  const isDismissed = (num, f) => !!getDismissed()[`${num}:${f}`];
+  const dismissField = (num, f) => {
+    const d = getDismissed();
+    d[`${num}:${f}`] = Date.now();
+    const keys = Object.keys(d).sort((a, b) => d[b] - d[a]).slice(0, 300);   // keep the newest 300
+    localStorage.setItem(KEY_DISMISS, JSON.stringify(Object.fromEntries(keys.map((k) => [k, d[k]]))));
+    checkRequired();
+  };
   const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
   const checkRequired = () => {
     ensureStyles();   // red outlines need the stylesheet in this form's own document
     const g = gf();
-    const missing = [];
+    const num = storyNumber();
+    const missing = [];   // { f, label }
     const offForm = [];
     for (const f of CFG.requiredFields) {
       let ctl = null, label = f;
       try { ctl = g.getDisplayBox(f) || g.getControl(f); } catch {}
       try { label = (g.getLabelOf(f) || f).trim(); } catch {}
       if (ctl) {
-        const empty = !String(g.getValue(f) || "").trim();
+        const empty = !String(g.getValue(f) || "").trim() && !isDismissed(num, f);
         ctl.classList.toggle("sn-spm-missing", empty);
-        if (empty) missing.push(label);
+        if (empty) missing.push({ f, label });
       } else {
         offForm.push(f);
       }
@@ -519,8 +541,8 @@
           .catch((e) => { apiValues[id] = { _error: e.message }; });
       } else if (typeof apiValues[id] === "object" && !apiValues[id]._error) {
         for (const f of offForm) {
-          if (!String(apiValues[id][f] || "").trim()) {
-            missing.push(`${f[0].toUpperCase()}${f.slice(1)} (not on this form view)`);
+          if (!String(apiValues[id][f] || "").trim() && !isDismissed(num, f)) {
+            missing.push({ f, label: `${f[0].toUpperCase()}${f.slice(1)} (not on this form view)` });
           }
         }
       }
@@ -528,11 +550,25 @@
     const noteId = isRefFrame() ? "sn-spm-missing-ref" : "sn-spm-missing-main";
     const note = H().getElementById(noteId);
     if (!missing.length) { note?.remove(); return; }
-    const text = `${storyNumber()} is missing ${missing.join(", ")}. Fill in before saving (not required by the script).`;
-    if (note && note.dataset.text === text) return;
+    const text = `${num}:${missing.map((m) => m.f).join(",")}`;
+    if (note && note.dataset.text === text && note.dataset.inst === INSTANCE) return;
     const n = dockBox(noteId, true);
+    const doc = H();
     n.dataset.text = text;
-    n.textContent = "⚠ " + text;
+    n.dataset.inst = INSTANCE;
+    n.replaceChildren(mk(doc, "span", `⚠ ${num} is missing `));
+    for (const m of missing) {
+      const chip = mk(doc, "span", "", "display:inline-flex;align-items:center;gap:4px;margin:2px 6px 2px 0;" +
+        `padding:1px 4px 1px 8px;border:1px solid #e3b4b4;border-radius:10px;background:#fff`);
+      chip.appendChild(mk(doc, "b", m.label));
+      const x = smallButton("✕ not needed", () => dismissField(num, m.f), doc);
+      x.style.cssText = "border:0;background:none;padding:0 4px;color:#7f1d1d;font-size:11px;cursor:pointer";
+      x.title = `${m.label} isn't needed on ${num}: stop flagging it`;
+      chip.appendChild(x);
+      n.appendChild(chip);
+    }
+    n.appendChild(mk(doc, "div", "Fill these in before saving, or mark them not needed. This never blocks saving.",
+      "font-size:12px;margin-top:2px"));
   };
 
   // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
@@ -693,6 +729,59 @@
     rp.dataset.beat = String(Date.now());
   };
 
+  // ---- Condensed view ------------------------------------------------------------
+  // Hides fields outside CFG.condensedFields and brings Work notes and Enhancement up under
+  // Description. Everything is put back with "Show all fields", when the mode is turned off,
+  // or when the page leaves. Applies to both popups.
+  const KEY_CONDENSED = "sn_spm_condensed";   // "0" = show all fields (this tab)
+  const condensedWanted = () => sessionStorage.getItem(KEY_CONDENSED) !== "0";
+  let condensed = null;   // { hidden: [[node, display, prio]], moved: [[node, parent, next]] }
+  const applyCondensed = () => {
+    if (condensed) return;
+    const prefix = `element.${CFG.table}.`;
+    const boxes = [...document.querySelectorAll(`[id^="${prefix}"]`)];
+    if (!boxes.length) return;
+    const keep = new Set(CFG.condensedFields);
+    condensed = { hidden: [], moved: [] };
+    for (const box of boxes) {
+      if (keep.has(box.id.slice(prefix.length))) continue;
+      condensed.hidden.push([box, box.style.getPropertyValue("display"), box.style.getPropertyPriority("display")]);
+      box.style.setProperty("display", "none", "important");
+    }
+    let after = document.getElementById(prefix + "description") || document.getElementById(prefix + "short_description");
+    for (const f of CFG.moveUnderDescription) {
+      const box = document.getElementById(prefix + f);
+      if (!after || !box || box === after) continue;
+      condensed.moved.push([box, box.parentNode, box.nextSibling]);
+      after.after(box);
+      after = box;
+    }
+  };
+  const restoreCondensed = () => {
+    if (!condensed) return;
+    for (const [node, parent, next] of condensed.moved.reverse()) {
+      try { parent.insertBefore(node, next && next.parentNode === parent ? next : null); } catch {}
+    }
+    for (const [node, val, prio] of condensed.hidden) {
+      val ? node.style.setProperty("display", val, prio) : node.style.removeProperty("display");
+    }
+    condensed = null;
+  };
+  const syncCondensed = () => {
+    if (!document.body || !onStoryForm()) return;
+    isOn() && condensedWanted() ? applyCondensed() : restoreCondensed();
+  };
+  const condensedButton = () => {
+    const label = () => (condensedWanted() ? "Show all fields" : "Condensed view");
+    const b = smallButton(label(), () => {
+      sessionStorage.setItem(KEY_CONDENSED, condensedWanted() ? "0" : "1");
+      syncCondensed();
+      b.textContent = label();
+    });
+    b.title = "Switch between the condensed form and all fields (both popups)";
+    return b;
+  };
+
   // ---- Notes on the copy ------------------------------------------------------
   // The copy's notes go in the form's own Work notes field, which ServiceNow saves with Update.
   // Only if the form view has no Work notes field does the label bar get a notes box, which is
@@ -755,7 +844,10 @@
         toggleBtn.textContent = label();
       });
     }
-    card.appendChild(cardHead(role, num, sd, toggleBtn));
+    const tools = el("span", "", "display:flex;gap:6px");
+    tools.appendChild(condensedButton());
+    if (toggleBtn) tools.appendChild(toggleBtn);
+    card.appendChild(cardHead(role, num, sd, tools));
 
     if (role === "COPY") {
       const wn = notesControl();
@@ -785,6 +877,76 @@
     else removeSplit();
   };
 
+  // ---- The ORIGINAL in the second popup (copy step) --------------------------
+  // While the copy is open on the left, the original on the right moves to the next sprint and
+  // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
+  // Once it is saved there, the copy's Update finishes the rollover without moving it again.
+  const KEY_COPY_PTS = "sn_spm_copy_points";
+  let refHandled = null;
+  let lastSyncedPts = null;
+  const refFrameStep = (num) => {
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || num !== wf.orig) return;   // copy shown during the sprint step: view only
+    if (!wf.origDone) {
+      const copyPts = sessionStorage.getItem(KEY_COPY_PTS);
+      if (copyPts !== null && copyPts !== lastSyncedPts) {
+        if (String(gf().getValue(CFG.pointsField) || "") !== copyPts) gf().setValue(CFG.pointsField, copyPts);
+        highlight(gf().getControl(CFG.pointsField), "yellow");
+        lastSyncedPts = copyPts;
+      }
+    }
+    if (refHandled === num) return;
+    refHandled = num;
+    if (wf.origDone) return;   // saved here already: nothing more to change
+
+    const save = document.getElementById("sysverb_update_and_stay");
+    const upd = updateButton();
+    if (save) {
+      highlight(save, "yellow");
+      save.addEventListener("click", () => {
+        const w = getWf();
+        if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
+        const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+        const pts = gf().getValue(CFG.pointsField) || "";
+        setWf({ ...w, origDone: true });
+        logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
+      }, { capture: true });
+      if (upd) {
+        upd.addEventListener("click", (e) => {   // Update would leave this popup: save instead
+          if (!isOn()) return;
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          save.click();
+        }, { capture: true });
+      }
+    }
+    findNextSprint()
+      .then((next) => {
+        if (!next) { highlight(gf().getDisplayBox(CFG.sprintField), "yellow"); return; }
+        gf().setValue(CFG.sprintField, next.id, next.name);
+        highlight(gf().getDisplayBox(CFG.sprintField), "green");
+        logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint:${num}:${next.id}`);
+      })
+      .catch((err) => {
+        console.error(TAG, err);
+        highlight(gf().getDisplayBox(CFG.sprintField), "yellow");
+      });
+  };
+
+  // Copy frame: share the copy's points with the ORIGINAL popup, and update the instruction
+  // once the original has been saved there.
+  let copyFollowUpDone = false;
+  const copyStepTick = () => {
+    if (isRefFrame() || !onStoryForm()) return;
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || storyNumber() === wf.orig) return;
+    sessionStorage.setItem(KEY_COPY_PTS, String(gf().getValue(CFG.pointsField) || ""));
+    if (wf.origDone && !copyFollowUpDone) {
+      copyFollowUpDone = true;
+      banner(`click Update (yellow) on the COPY (left) to save and close it. That finishes ${wf.orig}.`);
+    }
+  };
+
   // ---- Workflow ------------------------------------------------------------
   let handledKey = null;   // stops re-running a step on the same page
   let countdown = null;
@@ -794,7 +956,7 @@
     const num = storyNumber();
     if (!num.startsWith("STRY")) return;
     checkRequired();
-    if (isRefFrame()) return;   // the side-by-side reference panel: view only
+    if (isRefFrame()) { refFrameStep(num); return; }   // the second popup
 
     const wf = getWf();
     const key = `${wf.step}:${num}`;
@@ -889,15 +1051,25 @@
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
           if (note) logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+          logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
+          sessionStorage.removeItem(KEY_COPY_PTS);
+          if (getWf().origDone) {
+            logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
+            resetWf();
+            return;
+          }
           setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
             copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points });
-          logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
         }, { capture: true, once: true });
       }
+      const hasRef = !!(wf.origId && splitWanted() && popupNode());
       banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
-        `set Points (yellow) to the actual points, add ${NOTES_LABEL.toLowerCase()} ` +
-        `${notesControl() ? "in Work notes (yellow)" : "in the notes box at the top"}, ` +
-        `then click Update (yellow) to save and close the copy. ${wf.orig} will reopen for the sprint change.`);
+        `① On the COPY (left): set Points (yellow) to the actual points and add ${NOTES_LABEL.toLowerCase()} ` +
+        `${notesControl() ? "in Work notes (yellow)" : "in the notes box at the top"}. ` +
+        (hasRef
+          ? `② On the ORIGINAL (right): check Sprint (green, next sprint) and Points (yellow, follows the copy), then click Save. ` +
+            "③ Click Update on the COPY to close it."
+          : `② Click Update (yellow) to save and close the copy. ${wf.orig} will reopen for the sprint change.`));
       return;
     }
 
@@ -937,7 +1109,7 @@
           }
           gf().setValue(CFG.sprintField, next.id, next.name);
           highlight(gf().getDisplayBox(CFG.sprintField), "green");
-          logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint:${num}:${next.id}`);
+          logEvent(`${num} sprint changed from ${next.from || "(empty)"} to ${next.name} (not saved yet)`, `sprint-reopened:${num}:${next.id}`);
           banner(`check Sprint (green) and Points (yellow) on ${num}, then click Update (yellow) to save. That finishes this story.`);
         })
         .catch((err) => {
@@ -958,8 +1130,8 @@
     lastMode = now;
   };
   const tick = () => {
-    suppressOldVersions(); watchMode(); ensureToggle(); processForm();
-    if (isOn()) { beatDock(); beatRefPopup(); idleDock(); }
+    suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed();
+    if (isOn()) { copyStepTick(); beatDock(); beatRefPopup(); idleDock(); }
     reapRefPopup(!isOn());
   };
   tick();

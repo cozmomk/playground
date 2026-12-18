@@ -16,10 +16,12 @@ A status box at the bottom-left of the page (not inside the popups) shows:
 
 **Side-by-side:** while the copy is open, ServiceNow's story popup moves to the **left** half of the board and the original opens in a matching popup on the **right** half, same size, with ServiceNow's own form inside. Each has a label bar:
 
-- **left — COPY · Complete — work that was done** (green): the copy you are closing;
-- **right — ORIGINAL · Work planned** (blue): the story that moves to the next sprint.
+- **left — COPY · Complete — work that was done** (green): set State (done for you), the actual Points and notes on progress, then **Update** to close it;
+- **right — ORIGINAL · Work planned** (blue): its **Sprint** is moved to the next sprint (green) and its **Points** follow the copy's as you type (yellow). Check them and click **Save** (Update works too: it saves and keeps the popup open).
 
-When the original reopens for the sprint change, ServiceNow's popup moves to the right and the copy is shown on the left. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely. The script changes nothing in the second popup; it only flags missing fields there.
+Saving the original on the right and then updating the copy finishes the story in one go. If you update the copy without saving the original, the original reopens on its own for the sprint change, as before. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely.
+
+**Condensed view:** both popups show only the fields in `condensedFields` (the Scrum view's main fields), with **Work notes** and **Enhancement** moved up right under Description so nothing important is hidden in other tabs. **Show all fields** in the label bar switches both popups back to the full form; **Condensed view** switches back. Turning the mode off restores the form.
 
 **Notes on the copy:** the copy's **Work notes** field is highlighted and labelled "Notes on progress or actions taken"; ServiceNow saves it with Update. If the form view has no Work notes field, a notes box appears in the COPY label bar instead and is saved as a work note just before the Update goes through.
 
@@ -68,6 +70,8 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `pointsField` / `sprintField` | `story_points` / `sprint` | Field names on the story table |
 | `autoClickCopy` | `false` | `true` = click Copy Story for you after a countdown (max one auto-click per minute) |
 | `copyDelayMs` | `3000` | Countdown length when `autoClickCopy` is on |
+| `condensedFields` | Scrum view's main fields | Fields kept visible in the condensed view |
+| `moveUnderDescription` | `work_notes`, `enhancement` | Fields brought up under Description in the condensed view |
 | `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
 | `notesField` | `work_notes` | Field used for the copy's notes on progress |
 | `requiredFields` | `enhancement`, `theme`, `product`, `project` | Fields to flag when empty (never blocks) |
