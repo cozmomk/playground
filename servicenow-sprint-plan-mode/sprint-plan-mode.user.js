@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.9.0
+// @version      2.9.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.9.0";
+  const VERSION = "2.9.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -58,6 +58,7 @@
       "assignment_group", "assigned_to", "project", "project_phase", "short_description", "description",
       "work_notes", "enhancement"],
     moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
+    enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -380,8 +381,10 @@
     removeSplit();
     reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
+    document.getElementById("sn-spm-enh-info")?.remove();
     restoreCondensed();
     noteBox = null;
+    copyNotes = null;
     current = null;
     handledKey = null;
   };
@@ -735,31 +738,62 @@
   // or when the page leaves. Applies to both popups.
   const KEY_CONDENSED = "sn_spm_condensed";   // "0" = show all fields (this tab)
   const condensedWanted = () => sessionStorage.getItem(KEY_CONDENSED) !== "0";
-  let condensed = null;   // { hidden: [[node, display, prio]], moved: [[node, parent, next]] }
+  let condensed = null;   // { hidden: [[node, display, prio]], moved: Map(field -> [node, parent, next]) }
+
+  // The box (label + input) of a field. Normal fields have a container "element.rm_story.<field>";
+  // Work notes on this form sits in the activity area of the Notes tab without one, so for it we
+  // walk up from its input to the smallest box that also holds its label.
+  const fieldBox = (f) => {
+    const byId = document.getElementById(`element.${CFG.table}.${f}`);
+    if (byId) return byId;
+    let ctl = null, label = "";
+    try { ctl = gf().getControl(f); label = (gf().getLabelOf(f) || "").trim().toLowerCase(); } catch {}
+    if (!ctl || !label) return null;
+    for (let n = ctl.parentElement; n && n !== document.body; n = n.parentElement) {
+      const hasLabel = [...n.querySelectorAll("label, .control-label, span, div")]
+        .some((x) => x.childElementCount === 0 && x.textContent.trim().toLowerCase().startsWith(label));
+      if (hasLabel) return n;
+    }
+    return null;
+  };
+  const descriptionBox = () => fieldBox("description") || fieldBox("short_description");
+
+  // Bring CFG.moveUnderDescription fields up under Description, in order. Runs on every check,
+  // so a field that appears later (Work notes loads after the form) is still moved.
+  const moveUp = () => {
+    const desc = descriptionBox();
+    if (!desc) return;
+    let after = desc;
+    for (const f of CFG.moveUnderDescription) {
+      let box = condensed.moved.get(f)?.[0];
+      if (!box) {
+        box = fieldBox(f);
+        if (!box || box === after || box.contains(desc) || desc.contains(box)) continue;
+        condensed.moved.set(f, [box, box.parentNode, box.nextSibling]);
+        if (box.style.display === "none") box.style.removeProperty("display");
+        log(`moved ${f} under Description`);
+      }
+      if (after.nextElementSibling !== box) after.after(box);
+      after = box;
+    }
+  };
   const applyCondensed = () => {
-    if (condensed) return;
+    if (condensed) { moveUp(); return; }
     const prefix = `element.${CFG.table}.`;
     const boxes = [...document.querySelectorAll(`[id^="${prefix}"]`)];
     if (!boxes.length) return;
     const keep = new Set(CFG.condensedFields);
-    condensed = { hidden: [], moved: [] };
+    condensed = { hidden: [], moved: new Map() };
     for (const box of boxes) {
       if (keep.has(box.id.slice(prefix.length))) continue;
       condensed.hidden.push([box, box.style.getPropertyValue("display"), box.style.getPropertyPriority("display")]);
       box.style.setProperty("display", "none", "important");
     }
-    let after = document.getElementById(prefix + "description") || document.getElementById(prefix + "short_description");
-    for (const f of CFG.moveUnderDescription) {
-      const box = document.getElementById(prefix + f);
-      if (!after || !box || box === after) continue;
-      condensed.moved.push([box, box.parentNode, box.nextSibling]);
-      after.after(box);
-      after = box;
-    }
+    moveUp();
   };
   const restoreCondensed = () => {
     if (!condensed) return;
-    for (const [node, parent, next] of condensed.moved.reverse()) {
+    for (const [node, parent, next] of [...condensed.moved.values()].reverse()) {
       try { parent.insertBefore(node, next && next.parentNode === parent ? next : null); } catch {}
     }
     for (const [node, val, prio] of condensed.hidden) {
@@ -767,6 +801,35 @@
     }
     condensed = null;
   };
+
+  // ---- Enhancement details -------------------------------------------------
+  // When an Enhancement is selected, its short description is shown right under the field.
+  const enhCache = {};   // sys_id -> "short description" (or "" while loading)
+  const showEnhancementInfo = () => {
+    if (!document.body || !onStoryForm()) return;
+    const g = gf();
+    let id = "", dbox = null;
+    try { id = g.getValue("enhancement") || ""; dbox = g.getDisplayBox("enhancement"); } catch {}
+    let info = document.getElementById("sn-spm-enh-info");
+    if (!isOn() || !id || !dbox) { info?.remove(); return; }
+    if (enhCache[id] === undefined) {
+      enhCache[id] = "";
+      api(`/api/now/table/${CFG.enhancementTable}/${id}?sysparm_fields=number,short_description`)
+        .then((r) => { enhCache[id] = (r && r.short_description) || "(no short description)"; })
+        .catch(() => { enhCache[id] = "(details unavailable)"; });
+    }
+    const text = enhCache[id];
+    if (!text) return;
+    const anchor = dbox.closest(".input-group") || dbox;
+    if (!info) {
+      ensureStyles();
+      info = el("div", "", `margin-top:3px;font:13px ${FONT};color:${C.muted}`);
+      info.id = "sn-spm-enh-info";
+    }
+    if (info.previousElementSibling !== anchor) anchor.after(info);
+    if (info.textContent !== text) { info.textContent = text; info.title = `Enhancement: ${text}`; }
+  };
+
   const syncCondensed = () => {
     if (!document.body || !onStoryForm()) return;
     isOn() && condensedWanted() ? applyCondensed() : restoreCondensed();
@@ -849,14 +912,36 @@
     if (toggleBtn) tools.appendChild(toggleBtn);
     card.appendChild(cardHead(role, num, sd, tools));
 
-    if (role === "COPY") {
-      const wn = notesControl();
-      if (wn) {
-        // Use the form's own Work notes field
+    // The copy's notes: its own Work notes field, which can load a moment after the form, so
+    // it is looked for on every check (ensureCopyNotes) before falling back to a notes box.
+    copyNotes = role === "COPY" ? { num, card, since: Date.now() } : null;
+    document.body.prepend(card);
+    ensureCopyNotes();
+
+    if (other && other.id && splitWanted()) addSplit(role, other);
+    else removeSplit();
+  };
+
+  let copyNotes = null;   // { num, card, since } while the copy is open
+  const ensureCopyNotes = () => {
+    if (!copyNotes || isRefFrame() || !isOn()) return;
+    const wn = notesControl();
+    if (wn) {
+      if (!wn.dataset.snSpmNotes) {   // use the form's own Work notes field
+        wn.dataset.snSpmNotes = "1";
         wn.placeholder = `${NOTES_LABEL} (Work notes, internal only)`;
         highlight(wn, "yellow");
-      } else {
-        // No Work notes on this form view: offer a box that is saved as a work note on Update
+      }
+      if (noteBox && !noteBox.value.trim()) {   // fallback box no longer needed
+        noteBox.closest(".spm-body")?.remove();
+        noteBox = null;
+      }
+      return;
+    }
+    if (noteBox || Date.now() - copyNotes.since < 6000) return;
+    {
+        // Still no Work notes on this form view: offer a box that is saved as a work note on Update
+        const { num, card } = copyNotes;
         const body = el("div"); body.className = "spm-body";
         const lab = el("label"); lab.className = "spm-label"; lab.htmlFor = "sn-spm-notes";
         lab.append(el("div", "Notes on progress"), el("div", "or actions taken"));
@@ -869,12 +954,7 @@
         body.append(lab, col);
         card.appendChild(body);
         interceptUpdate(num);
-      }
     }
-    document.body.prepend(card);
-
-    if (other && other.id && splitWanted()) addSplit(role, other);
-    else removeSplit();
   };
 
   // ---- The ORIGINAL in the second popup (copy step) --------------------------
@@ -1065,7 +1145,7 @@
       const hasRef = !!(wf.origId && splitWanted() && popupNode());
       banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
         `① On the COPY (left): set Points (yellow) to the actual points and add ${NOTES_LABEL.toLowerCase()} ` +
-        `${notesControl() ? "in Work notes (yellow)" : "in the notes box at the top"}. ` +
+        "in Work notes (yellow). " +
         (hasRef
           ? `② On the ORIGINAL (right): check Sprint (green, next sprint) and Points (yellow, follows the copy), then click Save. ` +
             "③ Click Update on the COPY to close it."
@@ -1130,8 +1210,8 @@
     lastMode = now;
   };
   const tick = () => {
-    suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed();
-    if (isOn()) { copyStepTick(); beatDock(); beatRefPopup(); idleDock(); }
+    suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
+    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); }
     reapRefPopup(!isOn());
   };
   tick();

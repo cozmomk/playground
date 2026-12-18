@@ -21,9 +21,11 @@ A status box at the bottom-left of the page (not inside the popups) shows:
 
 Saving the original on the right and then updating the copy finishes the story in one go. If you update the copy without saving the original, the original reopens on its own for the sprint change, as before. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely.
 
-**Condensed view:** both popups show only the fields in `condensedFields` (the Scrum view's main fields), with **Work notes** and **Enhancement** moved up right under Description so nothing important is hidden in other tabs. **Show all fields** in the label bar switches both popups back to the full form; **Condensed view** switches back. Turning the mode off restores the form.
+**Condensed view:** both popups show only the fields in `condensedFields` (the Scrum view's main fields), with **Work notes** and **Enhancement** moved up right under Description so nothing important is hidden in other tabs. Work notes is found from its own input and label (on this form it sits in the Notes tab's activity area, and it can load a moment after the form), and is moved with its **Post** button once it appears.
 
-**Notes on the copy:** the copy's **Work notes** field is highlighted and labelled "Notes on progress or actions taken"; ServiceNow saves it with Update. If the form view has no Work notes field, a notes box appears in the COPY label bar instead and is saved as a work note just before the Update goes through.
+**Enhancement details:** when an Enhancement is selected, its short description is shown right under the field (in both popups). **Show all fields** in the label bar switches both popups back to the full form; **Condensed view** switches back. Turning the mode off restores the form.
+
+**Notes on the copy:** the copy's **Work notes** field is highlighted and labelled "Notes on progress or actions taken"; ServiceNow saves it with Update. If no Work notes field appears within a few seconds, a notes box appears in the COPY label bar instead and is saved as a work note just before the Update goes through.
 
 **Missing fields:** on the original and the copy, empty **Enhancement**, **Theme**, **Product** and **Project** fields are outlined red right on the form and listed in a red note, which clears as you fill them in. This never blocks the workflow. A field that isn't on the current form view is checked from the saved record and listed as "(not on this form view)"; add it to the view with ServiceNow's Configure › Form Layout.
 
@@ -72,6 +74,7 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `copyDelayMs` | `3000` | Countdown length when `autoClickCopy` is on |
 | `condensedFields` | Scrum view's main fields | Fields kept visible in the condensed view |
 | `moveUnderDescription` | `work_notes`, `enhancement` | Fields brought up under Description in the condensed view |
+| `enhancementTable` | `rm_enhancement` | Table read for the Enhancement's short description |
 | `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
 | `notesField` | `work_notes` | Field used for the copy's notes on progress |
 | `requiredFields` | `enhancement`, `theme`, `product`, `project` | Fields to flag when empty (never blocks) |
