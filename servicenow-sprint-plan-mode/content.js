@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.3.0";
+  const VERSION = "2.3.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -75,8 +75,31 @@
   suppressOldVersions();
 
   // ---- State ---------------------------------------------------------------
-  const isOn = () => localStorage.getItem(KEY_MODE) === "true";
-  const setOn = (v) => localStorage.setItem(KEY_MODE, String(v));
+  // The on/off setting is kept in localStorage and mirrored in a cookie, so it survives
+  // if the page wipes localStorage (reported: opening a story turned the mode off).
+  const COOKIE = "sn_spm_on";
+  const readCookie = () => (document.cookie.match(/(?:^|;\s*)sn_spm_on=([01])/) || [])[1];
+  const writeCookie = (v) => {
+    document.cookie = `${COOKIE}=${v ? 1 : 0}; path=/; max-age=${60 * 60 * 24 * 30}; SameSite=Lax; Secure`;
+  };
+  const isOn = () => {
+    const v = localStorage.getItem(KEY_MODE);
+    if (v !== null) return v === "true";
+    const c = readCookie();
+    if (c === "1") {
+      console.warn(TAG, "On/off setting was missing from localStorage (wiped by the page?); restored ON from cookie.");
+      localStorage.setItem(KEY_MODE, "true");
+      return true;
+    }
+    return false;
+  };
+  const setOn = (v) => { localStorage.setItem(KEY_MODE, String(v)); writeCookie(v); };
+
+  // Diagnostics: log any change to the setting made by another page or frame
+  window.addEventListener("storage", (e) => {
+    if (e.key === KEY_MODE) log(`setting changed ${e.oldValue} -> ${e.newValue} by`, e.url);
+    else if (e.key === null) console.warn(TAG, "localStorage was cleared by", e.url);
+  });
 
   const getWf = () => {
     try {
@@ -89,15 +112,23 @@
   const resetWf = () => setWf({ step: "IDLE" });
 
   // Stories already copied (guards against duplicate copies, even across reloads and tabs)
+  // Also mirrored in a cookie, so a localStorage wipe can't re-enable a duplicate copy
   const getCopied = () => {
-    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
+    try {
+      const ls = localStorage.getItem(KEY_COPIED);
+      if (ls) return JSON.parse(ls) || {};
+      const m = document.cookie.match(/(?:^|;\s*)sn_spm_copied=([^;]*)/);
+      return m ? JSON.parse(decodeURIComponent(m[1])) || {} : {};
+    } catch { return {}; }
   };
   const markCopied = (num) => {
     const c = getCopied();
     const now = Date.now();
     for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
     c[num] = now;
-    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
+    const json = JSON.stringify(c);
+    localStorage.setItem(KEY_COPIED, json);
+    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
   };
   const copiedAt = (num) => {
     const t = getCopied()[num];
@@ -153,25 +184,28 @@
         "position:fixed;bottom:20px;right:24px;z-index:2147483647;padding:10px 16px;" +
         "border-radius:6px;border:0;color:#fff;font:600 13px Arial,sans-serif;" +
         "cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)";
-      btn.addEventListener("click", toggle);
+      btn.addEventListener("click", (e) => {
+        if (!e.isTrusted) return log("ignored a scripted click on the toggle button");
+        toggle("button");
+      });
       document.body.appendChild(btn);
     }
     btn.textContent = isOn() ? "⚡ Sprint Plan Mode: ON" : "Sprint Plan Mode: OFF";
     btn.style.backgroundColor = isOn() ? "#28a745" : "#343a40";
   };
 
-  function toggle() {
+  function toggle(source) {
     setOn(!isOn());
     resetWf();
     handledKey = null;
     clearInterval(countdown);
-    log("mode", isOn() ? "ON" : "OFF");
+    log("mode", isOn() ? "ON" : "OFF", "via", source);
     ensureToggle();
     if (!isOn()) clearBanner();
   }
 
   document.addEventListener("keydown", (e) => {
-    if (e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle(); }
+    if (e.isTrusted && e.altKey && e.shiftKey && e.code === "KeyS") { e.preventDefault(); toggle("Alt+Shift+S"); }
   }, true);
 
   // ---- ServiceNow helpers --------------------------------------------------
@@ -366,7 +400,15 @@
     }
   };
 
-  const tick = () => { suppressOldVersions(); ensureToggle(); processForm(); };
+  let lastMode = null;
+  const watchMode = () => {
+    const now = isOn();
+    if (lastMode !== null && now !== lastMode) {
+      log(`mode is now ${now ? "ON" : "OFF"} (stored value: ${localStorage.getItem(KEY_MODE)}, cookie: ${readCookie()})`);
+    }
+    lastMode = now;
+  };
+  const tick = () => { suppressOldVersions(); watchMode(); ensureToggle(); processForm(); };
   tick();
   setInterval(tick, 500);
 })();
