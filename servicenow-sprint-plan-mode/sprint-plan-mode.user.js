@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.6.0
+// @version      2.8.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.6.0";
+  const VERSION = "2.8.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -50,8 +50,9 @@
     autoClickCopy: false,                         // true = click Copy Story for you after a countdown
     copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
     copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
-    requiredFields: ["enhancement", "theme", "product"], // outlined red when empty (never blocks)
-    sideBySide: true,                             // show the other story (original/copy) on the left
+    requiredFields: ["enhancement", "theme", "product", "project"], // outlined red when empty (never blocks)
+    sideBySide: true,                             // copy on the left, original on the right
+    notesField: "work_notes",                     // the copy's "Notes on progress or actions taken"
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -155,57 +156,112 @@
   };
 
   // ---- UI helpers ----------------------------------------------------------
+  // Styling follows ServiceNow's own look: Source Sans Pro, white cards, thin grey borders,
+  // a coloured left edge, small pill tags and outlined buttons.
+  const FONT = '"Source Sans Pro", SourceSansPro, Lato, "Helvetica Neue", Arial, sans-serif';
+  const C = {
+    navy: "#032d42", text: "#1d2a35", muted: "#5d6b77", border: "#c9d1d8", line: "#e6eaee",
+    copy: "#2e7d32",       // COPY: complete, work that was done
+    original: "#1565c0",   // ORIGINAL: work planned
+    red: "#c62828"
+  };
+  const ensureStyles = (doc = document) => {
+    if (doc.getElementById("sn-spm-style")) return;
+    const css = doc.createElement("style");
+    css.id = "sn-spm-style";
+    css.textContent = `
+      .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
+      .spm-ui{font-family:${FONT};font-size:13px;color:${C.text};line-height:1.35;box-sizing:border-box}
+      .spm-ui *{box-sizing:border-box}
+      .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
+        box-shadow:0 1px 3px rgba(3,45,66,.12)}
+      .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
+      .spm-card .spm-head + .spm-body{border-top:1px solid ${C.line}}
+      .spm-tag{background:var(--spm-c);color:#fff;font-weight:700;font-size:11px;letter-spacing:.08em;
+        padding:2px 9px;border-radius:10px;white-space:nowrap}
+      .spm-title{font-weight:700;font-size:14px;color:var(--spm-c);white-space:nowrap}
+      .spm-sub{color:${C.muted};overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+      .spm-body{padding:10px 12px;display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;align-items:center}
+      .spm-label{color:${C.muted};text-align:right}
+      .spm-hint{color:${C.muted};font-size:12px}
+      .spm-input{width:100%;border:1px solid #b6bec5;border-radius:3px;padding:5px 8px;font:13px ${FONT};color:${C.text};background:#fff}
+      .spm-input:focus{outline:2px solid #278efc;outline-offset:0;border-color:#278efc}
+      textarea.spm-input{min-height:64px;resize:vertical}
+      .spm-btn{border:1px solid #b6bec5;background:#fff;color:${C.text};border-radius:3px;padding:3px 10px;
+        font:600 12px ${FONT};cursor:pointer;white-space:nowrap}
+      .spm-btn:hover{background:#eef2f5}
+      .spm-box{background:#fff;border:1px solid ${C.border};border-left:4px solid ${C.navy};border-radius:4px;
+        padding:9px 12px;box-shadow:0 4px 14px rgba(3,45,66,.18)}
+      .spm-box.spm-warn{border-left-color:${C.red};background:#fff6f6;color:#7f1d1d}
+      .spm-last{color:${C.muted};margin-bottom:6px}
+      .spm-last b{color:${C.copy}}
+      .spm-next b{color:${C.navy}}
+      .spm-row{display:flex;align-items:flex-start;gap:8px}
+      .spm-link{color:#0b6ea8;cursor:pointer;margin-top:6px;user-select:none;font-size:12px}
+      .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:12px;color:${C.muted}}
+      .spm-history div{padding:2px 0;border-top:1px solid ${C.line}}
+    `;
+    (doc.head || doc.documentElement).appendChild(css);
+  };
+
   const PALETTE = {
-    green: ["#d4edda", "#28a745", "#155724"],
-    yellow: ["#fff3cd", "#ffc107", "#856404"]
+    green: ["#e8f5e9", "#2e7d32", "#1b5e20"],
+    yellow: ["#fff8e1", "#f2b400", "#5d4200"]
   };
   const touched = new Map();   // element -> its original inline styles, restored on OFF
   const highlight = (el, color) => {
     if (!el) return;
     if (!touched.has(el)) {
-      touched.set(el, ["background-color", "outline", "color"].map((p) =>
+      touched.set(el, ["background-color", "outline", "outline-offset", "color"].map((p) =>
         [p, el.style.getPropertyValue(p), el.style.getPropertyPriority(p)]));
     }
     const [bg, border, fg] = PALETTE[color];
     el.style.setProperty("background-color", bg, "important");
-    el.style.setProperty("outline", `3px solid ${border}`, "important");
+    el.style.setProperty("outline", `2px solid ${border}`, "important");
+    el.style.setProperty("outline-offset", "1px", "important");
     el.style.setProperty("color", fg, "important");
   };
 
-  // Messages sit in a dock at the bottom-left of the form frame, clear of the header buttons
+  // The status box lives at the bottom-left of the whole page (the top window), not in a popup
+  const H = () => {
+    try { const d = window.top.document; if (d && d.documentElement) return d; } catch {}
+    return document;
+  };
+  const mk = (doc, tag, text, css) => {
+    const e = doc.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
+  };
   const dock = () => {
-    let d = document.getElementById("sn-spm-dock");
+    const doc = H();
+    ensureStyles(doc);
+    let d = doc.getElementById("sn-spm-dock");
     if (!d) {
-      d = document.createElement("div");
+      d = mk(doc, "div", "", "position:fixed;bottom:12px;left:12px;z-index:2147483647;width:460px;" +
+        "max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:6px");
       d.id = "sn-spm-dock";
-      d.style.cssText =
-        "position:fixed;bottom:8px;left:8px;z-index:2147483647;max-width:440px;" +
-        "display:flex;flex-direction:column;gap:6px;font:600 13px Arial,sans-serif";
-      document.documentElement.appendChild(d);
-      const css = document.createElement("style");
-      css.textContent =
-        ".sn-spm-missing{outline:3px solid #dc3545 !important;background-color:#f8d7da !important}";
-      document.head.appendChild(css);
+      d.className = "spm-ui";
+      doc.documentElement.appendChild(d);
     }
-    d.style.left = document.getElementById("sn-spm-ref-panel") ? "calc(50vw + 8px)" : "8px";
     return d;
   };
-  const dockBox = (id, bg) => {
-    let b = document.getElementById(id);
+  const dockBox = (id, warn) => {
+    const doc = H();
+    let b = doc.getElementById(id);
     if (!b) {
-      b = document.createElement("div");
+      b = mk(doc, "div");
       b.id = id;
-      b.style.cssText = `background:${bg};color:#fff;padding:8px 12px;border-radius:6px;` +
-        "box-shadow:0 4px 12px rgba(0,0,0,.3)";
+      b.className = "spm-box" + (warn ? " spm-warn" : "");
       dock().appendChild(b);
     }
     return b;
   };
-  const smallButton = (label, onClick) => {
-    const a = document.createElement("button");
+  const smallButton = (label, onClick, doc = document) => {
+    const a = doc.createElement("button");
     a.type = "button";
+    a.className = "spm-btn";
     a.textContent = label;
-    a.style.cssText = "margin-left:8px;padding:2px 8px;border-radius:4px;border:0;cursor:pointer";
     a.onclick = onClick;
     return a;
   };
@@ -215,6 +271,7 @@
   // box shows the latest one, the next thing to do, and an expandable history.
   const KEY_LOG = "sn_spm_log";
   const KEY_LOG_OPEN = "sn_spm_log_open";
+  const KEY_DOCK_MIN = "sn_spm_dock_min";   // "1" = status box collapsed
   const getLog = () => {
     try { return JSON.parse(sessionStorage.getItem(KEY_LOG)) || []; } catch { return []; }
   };
@@ -237,32 +294,70 @@
   let current = null;   // { text, action } of the current "Next:" instruction
   const renderBanner = () => {
     if (!current || !isOn() || !document.body) return;
-    const b = dockBox("sn-spm-banner", "#1f2d3d");
+    const doc = H();
+    const b = dockBox("sn-spm-banner");
     b.replaceChildren();
+    if (sessionStorage.getItem(KEY_DOCK_MIN) === "1") {   // collapsed with ✕
+      const t = mk(doc, "div", "▸ Sprint Plan Mode: show status"); t.className = "spm-link"; t.style.marginTop = "0";
+      t.onclick = () => { sessionStorage.setItem(KEY_DOCK_MIN, "0"); renderBanner(); };
+      b.appendChild(t);
+      const dk = dock();
+      dk.dataset.owner = isStoryFrame() ? "story" : "top";
+      dk.dataset.beat = String(Date.now());
+      return;
+    }
     const l = getLog();
     const last = l[l.length - 1];
-    if (last) b.appendChild(el("div", `✔ ${last.msg}`, "font-weight:400;opacity:.9;margin-bottom:6px"));
-    const next = el("div");
-    next.appendChild(el("span", "⚡ Next: ", "color:#ffc107"));
-    next.appendChild(el("span", current.text));
-    if (current.action) next.appendChild(smallButton(current.action.label, current.action.onClick));
-    next.appendChild(smallButton("×", () => clearBanner()));
-    b.appendChild(next);
+    if (last) {
+      const d = mk(doc, "div"); d.className = "spm-last";
+      d.append(mk(doc, "b", "✔ "), mk(doc, "span", last.msg));
+      b.appendChild(d);
+    }
+    const row = mk(doc, "div"); row.className = "spm-row";
+    const next = mk(doc, "div", "", "flex:1"); next.className = "spm-next";
+    next.append(mk(doc, "b", "Next: "), mk(doc, "span", current.text));
+    row.appendChild(next);
+    if (current.action) row.appendChild(smallButton(current.action.label, current.action.onClick, doc));
+    const x = smallButton("✕", () => { sessionStorage.setItem(KEY_DOCK_MIN, "1"); renderBanner(); }, doc);
+    x.title = "Collapse"; row.appendChild(x);
+    b.appendChild(row);
     if (l.length) {
       const open = sessionStorage.getItem(KEY_LOG_OPEN) === "1";
-      const t = el("div", `${open ? "▾" : "▸"} History (${l.length})`,
-        "margin-top:6px;font-weight:400;opacity:.8;cursor:pointer;user-select:none");
+      const t = mk(doc, "div", `${open ? "▾ Hide history" : "▸ Show history"} (${l.length})`); t.className = "spm-link";
       t.onclick = () => { sessionStorage.setItem(KEY_LOG_OPEN, open ? "0" : "1"); renderBanner(); };
       b.appendChild(t);
       if (open) {
-        const list = el("div", "", "margin-top:4px;max-height:180px;overflow:auto;font-weight:400;font-size:12px");
-        for (const e of l.slice().reverse()) list.appendChild(el("div", `${hhmm(e.t)}  ${e.msg}`, "padding:2px 0"));
+        const list = mk(doc, "div"); list.className = "spm-history";
+        for (const e of l.slice().reverse()) list.appendChild(mk(doc, "div", `${hhmm(e.t)}  ·  ${e.msg}`));
         b.appendChild(list);
       }
     }
+    const dk = dock();
+    dk.dataset.owner = isStoryFrame() ? "story" : "top";
+    dk.dataset.beat = String(Date.now());
   };
   const banner = (text, action) => { current = { text, action }; renderBanner(); };
-  const clearBanner = () => { current = null; document.getElementById("sn-spm-banner")?.remove(); };
+  const clearBanner = () => { current = null; H().getElementById("sn-spm-banner")?.remove(); };
+
+  // Story frames keep the status box "alive"; when no story is open (popup closed), the top
+  // window takes it over and shows the latest action with a hint for what to do next.
+  // A frame showing a story form we work on (not the reference popup)
+  const isStoryFrame = () => { try { return onStoryForm() && !isRefFrame(); } catch { return false; } };
+  const beatDock = () => {
+    if (!current || !isStoryFrame()) return;
+    const d = H().getElementById("sn-spm-dock");
+    if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
+  };
+  const idleDock = () => {
+    if (window !== window.top || !isOn() || !document.body || isStoryFrame()) return;
+    const d = document.getElementById("sn-spm-dock");
+    const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
+    if (storyAlive) return;
+    d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
+    if (d && d.dataset.owner === "top") return;
+    current = { text: "open a story on the board, then click Copy Story in its top bar to roll it over." };
+    renderBanner();
+  };
 
   // Turning the mode off removes everything the script added to the page
   const cleanupUi = () => {
@@ -273,9 +368,11 @@
     touched.clear();
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
-    document.getElementById("sn-spm-dock")?.remove();
+    H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
-    document.getElementById("sn-spm-role-bar")?.remove();
+    reapRefPopup(true);
+    document.getElementById("sn-spm-card")?.remove();
+    noteBox = null;
     current = null;
     handledKey = null;
   };
@@ -289,17 +386,17 @@
       btn.id = "sn-spm-toggle-v2";
       btn.type = "button";
       btn.style.cssText =
-        "position:fixed;bottom:20px;right:24px;z-index:2147483647;padding:10px 16px;" +
-        "border-radius:6px;border:0;color:#fff;font:600 13px Arial,sans-serif;" +
-        "cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.25)";
+        "position:fixed;bottom:18px;right:22px;z-index:2147483647;padding:8px 16px;" +
+        `border-radius:18px;border:0;color:#fff;font:600 13px ${FONT};` +
+        "cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)";
       btn.addEventListener("click", (e) => {
         if (!e.isTrusted) return log("ignored a scripted click on the toggle button");
         toggle("button");
       });
       document.body.appendChild(btn);
     }
-    btn.textContent = isOn() ? "⚡ Sprint Plan Mode: ON" : "Sprint Plan Mode: OFF";
-    btn.style.backgroundColor = isOn() ? "#28a745" : "#343a40";
+    btn.textContent = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
+    btn.style.backgroundColor = isOn() ? C.copy : C.navy;
   };
 
   function toggle(source) {
@@ -324,6 +421,9 @@
     try { return g && g.getTableName && g.getTableName() === CFG.table; } catch { return false; }
   };
 
+  const recordId = () => {
+    try { return (gf().getUniqueValue && gf().getUniqueValue()) || ""; } catch { return ""; }
+  };
   const storyNumber = () => (gf().getValue("number") || "").trim();
 
   const updateButton = () =>
@@ -393,6 +493,7 @@
   // ---- Required fields (outlined red when empty; never blocks) --------------
   const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
   const checkRequired = () => {
+    ensureStyles();   // red outlines need the stylesheet in this form's own document
     const g = gf();
     const missing = [];
     const offForm = [];
@@ -409,7 +510,7 @@
       }
     }
     // Fields not on this form view: read the saved record once
-    const id = g.getUniqueValue && g.getUniqueValue();
+    const id = recordId();
     if (offForm.length && id && id !== "-1") {
       if (!apiValues[id]) {
         apiValues[id] = "loading";
@@ -418,15 +519,18 @@
           .catch((e) => { apiValues[id] = { _error: e.message }; });
       } else if (typeof apiValues[id] === "object" && !apiValues[id]._error) {
         for (const f of offForm) {
-          if (!String(apiValues[id][f] || "").trim()) missing.push(`${f[0].toUpperCase()}${f.slice(1)} (not on this form)`);
+          if (!String(apiValues[id][f] || "").trim()) {
+            missing.push(`${f[0].toUpperCase()}${f.slice(1)} (not on this form view)`);
+          }
         }
       }
     }
-    const note = document.getElementById("sn-spm-missing-note");
+    const noteId = isRefFrame() ? "sn-spm-missing-ref" : "sn-spm-missing-main";
+    const note = H().getElementById(noteId);
     if (!missing.length) { note?.remove(); return; }
-    const text = `Missing: ${missing.join(", ")}. Fill in before saving (not required by the script).`;
+    const text = `${storyNumber()} is missing ${missing.join(", ")}. Fill in before saving (not required by the script).`;
     if (note && note.dataset.text === text) return;
-    const n = dockBox("sn-spm-missing-note", "#b02a37");
+    const n = dockBox(noteId, true);
     n.dataset.text = text;
     n.textContent = "⚠ " + text;
   };
@@ -447,12 +551,12 @@
     else { b.style.cssText += ";position:fixed;top:8px;right:8px;z-index:2147483647"; document.body.appendChild(b); }
   };
 
-  // ---- Side-by-side view ---------------------------------------------------
-  // The other story (original or copy) loads in a panel on the left half of the story window,
-  // and each side gets a coloured label. ServiceNow's overlay is widened to make room.
+  // ---- Side-by-side view + label bars -------------------------------------
+  // COPY (complete: work that was done) is always on the LEFT, ORIGINAL (work planned) on the
+  // RIGHT. Whichever story this form is stays editable; the other one loads in a reference panel.
   const ROLE = {
-    ORIGINAL: { color: "#6f42c1", label: "ORIGINAL" },
-    COPY: { color: "#0d6efd", label: "COPY" }
+    COPY: { color: C.copy, tag: "COPY", title: "Complete — work that was done", side: "left" },
+    ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" }
   };
   const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
   const splitWanted = () => CFG.sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
@@ -461,88 +565,211 @@
   };
   const quoted = (t) => (t ? ` "${t}"` : "");
 
-  // ServiceNow's story overlay (the dialog holding this frame), if there is one
-  const overlayNodes = () => {
+  const cardHead = (role, num, sd, extra, doc = document) => {
+    const h = mk(doc, "div"); h.className = "spm-head";
+    const tag = mk(doc, "span", ROLE[role].tag); tag.className = "spm-tag";
+    const title = mk(doc, "span", ROLE[role].title); title.className = "spm-title";
+    const sub = mk(doc, "span", `${num}${quoted(sd)}`); sub.className = "spm-sub"; sub.title = sub.textContent;
+    h.append(tag, title, sub);
+    if (extra) h.appendChild(extra);
+    return h;
+  };
+
+  // ServiceNow's story popup: the dialog (or first positioned box) holding this frame
+  const popupNode = () => {
     try {
       const fe = window.frameElement;
-      const dlg = fe && fe.closest(".modal-dialog, [role=dialog], .modal-content");
-      return [...new Set([dlg, dlg && dlg.closest(".modal-dialog")].filter(Boolean))];
-    } catch { return []; }
-  };
-  const widenOverlay = () => {
-    for (const node of overlayNodes()) {
-      if (node.dataset.snSpmWidth === undefined) {   // original size, kept on the overlay itself
-        node.dataset.snSpmWidth = node.style.width;
-        node.dataset.snSpmMaxWidth = node.style.maxWidth;
+      if (!fe) return null;
+      const pw = fe.ownerDocument.defaultView;
+      for (let n = fe.parentElement; n && n !== fe.ownerDocument.body; n = n.parentElement) {
+        if (n.matches(".modal-dialog, [role=dialog]")) return n;
+        const pos = pw.getComputedStyle(n).position;
+        if (pos === "fixed" || pos === "absolute") return n;
       }
-      node.style.width = "96vw";
-      node.style.maxWidth = "96vw";
-    }
-  };
-  const restoreOverlay = () => {
-    for (const node of overlayNodes()) {
-      if (node.dataset.snSpmWidth === undefined) continue;
-      node.style.width = node.dataset.snSpmWidth;
-      node.style.maxWidth = node.dataset.snSpmMaxWidth;
-      delete node.dataset.snSpmWidth;
-      delete node.dataset.snSpmMaxWidth;
-    }
+    } catch {}
+    return null;
   };
 
-  let splitSavedMargin = null;
+  // Move ServiceNow's popup to its half of the board and return where the second one goes.
+  // The popup's own style and size are kept on the element, so later pages can restore them.
+  const placePopups = (mainSide) => {
+    const pop = popupNode();
+    if (!pop) return null;
+    const pd = pop.ownerDocument;
+    const pw = pd.defaultView;
+    if (pop.dataset.snSpmCss === undefined) {
+      const r = pop.getBoundingClientRect();
+      pop.dataset.snSpmCss = pop.style.cssText;
+      pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
+    }
+    const r0 = JSON.parse(pop.dataset.snSpmRect);
+    const W = pw.innerWidth, gap = 16;
+    const w = Math.min(r0.width, (W - 3 * gap) / 2);
+    const leftX = Math.max(gap, W / 2 - gap / 2 - w);
+    const rightX = W / 2 + gap / 2;
+    pop.style.cssText = pop.dataset.snSpmCss +
+      `;position:fixed !important;left:${leftX}px !important;top:${r0.top}px !important;` +
+      `width:${w}px !important;height:${r0.height}px !important;margin:0 !important;` +
+      "transform:none !important;max-width:none !important";
+    if (mainSide === "right") pop.style.setProperty("left", `${rightX}px`, "important");
+    const z = parseInt(pw.getComputedStyle(pop).zIndex, 10);
+    return { pd, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height, z: Number.isFinite(z) ? z : 1050 };
+  };
+  const restorePopups = (doc) => {
+    try {
+      for (const n of doc.querySelectorAll("[data-sn-spm-css]")) {
+        n.style.cssText = n.dataset.snSpmCss;
+        delete n.dataset.snSpmCss;
+        delete n.dataset.snSpmRect;
+      }
+    } catch {}
+  };
+
+  // The second popup lives in the board's document; it is removed when its story frame stops
+  // checking in (popup closed) or when the mode is turned off.
+  const reapRefPopup = (force) => {
+    const rp = document.getElementById("sn-spm-ref-popup");
+    if (!rp) return;
+    if (force || Date.now() - Number(rp.dataset.beat || 0) > 4000) {
+      rp.remove();
+      restorePopups(document);
+    }
+  };
+  let refDoc = null;   // board document holding our second popup
+  const beatRefPopup = () => {
+    const rp = refDoc && refDoc.getElementById("sn-spm-ref-popup");
+    if (rp) rp.dataset.beat = String(Date.now());
+  };
   const removeSplit = () => {
-    document.getElementById("sn-spm-ref-panel")?.remove();
-    if (splitSavedMargin !== null && document.body) {
-      splitSavedMargin ? document.body.style.setProperty("margin-left", splitSavedMargin)
-        : document.body.style.removeProperty("margin-left");
-      splitSavedMargin = null;
+    const pop = popupNode();
+    const pd = (pop && pop.ownerDocument) || refDoc;
+    if (pd) {
+      pd.getElementById("sn-spm-ref-popup")?.remove();
+      restorePopups(pd);
     }
-    restoreOverlay();
-    const d = document.getElementById("sn-spm-dock");
-    if (d) d.style.left = "8px";
+    refDoc = null;
+  };
+  const addSplit = (role, other) => {
+    const place = placePopups(ROLE[role].side);
+    if (!place) return;   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+    const { pd } = place;
+    refDoc = pd;
+    ensureStyles(pd);
+    let rp = pd.getElementById("sn-spm-ref-popup");
+    if (rp && rp.dataset.sysId !== other.id) { rp.remove(); rp = null; }
+    if (!rp) {
+      rp = mk(pd, "div");
+      rp.id = "sn-spm-ref-popup";
+      rp.className = "spm-ui";
+      rp.dataset.sysId = other.id;
+      const head = mk(pd, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
+      head.style.setProperty("--spm-c", ROLE[other.role].color);
+      const ro = mk(pd, "span", "reference"); ro.className = "spm-hint";
+      head.appendChild(cardHead(other.role, other.num, other.sd, ro, pd));
+      const f = mk(pd, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+      f.id = "sn-spm-ref-frame";
+      const view = new URLSearchParams(location.search).get("sysparm_view") ||
+        document.getElementById("sysparm_view")?.value || "";
+      f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}` + (view ? `&sysparm_view=${encodeURIComponent(view)}` : "");
+      rp.append(head, f);
+      pd.body.appendChild(rp);
+    }
+    rp.style.cssText = `position:fixed;left:${place.x}px;top:${place.top}px;width:${place.w}px;height:${place.h}px;` +
+      `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
+      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
+    rp.dataset.beat = String(Date.now());
   };
 
-  // role = what THIS form is; other = { role, num, sd, id } shown on the left
-  const showSideBySide = (role, num, sd, other) => {
-    // Label on this form
-    let bar = document.getElementById("sn-spm-role-bar");
-    if (!bar) {
-      bar = el("div");
-      bar.id = "sn-spm-role-bar";
-      document.body.prepend(bar);
+  // ---- Notes on the copy ------------------------------------------------------
+  // The copy's notes go in the form's own Work notes field, which ServiceNow saves with Update.
+  // Only if the form view has no Work notes field does the label bar get a notes box, which is
+  // then saved as a work note through the Table API just before the Update goes through.
+  let noteBox = null;
+  let bypassSave = false;
+  const hasPending = () => !!(noteBox && noteBox.value.trim());
+
+  const apiPatch = async (id, body) => {
+    const r = await fetch(`/api/now/table/${CFG.table}/${id}`, {
+      method: "PATCH",
+      credentials: "same-origin",
+      headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  };
+  const saveNote = async (num) => {
+    if (!hasPending()) return true;
+    const note = noteBox.value.trim();
+    banner("saving your notes as a work note…");
+    try { await apiPatch(recordId(), { [CFG.notesField]: note }); } catch (err) {
+      banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
+      return false;
     }
-    bar.replaceChildren();
-    bar.style.cssText = `background:${ROLE[role].color};color:#fff;padding:6px 12px;` +
-      "font:700 14px Arial,sans-serif;display:flex;align-items:center;gap:8px";
-    bar.appendChild(el("span", `${ROLE[role].label} — ${num}${quoted(sd)}`));
+    logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+    noteBox.value = "";
+    return true;
+  };
+  const interceptUpdate = (num) => {
+    const upd = updateButton();
+    if (!upd || upd.dataset.snSpmIntercept) return;
+    upd.dataset.snSpmIntercept = "1";
+    upd.addEventListener("click", (e) => {
+      if (bypassSave || !isOn() || !hasPending()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      saveNote(num).then((ok) => { if (!ok) return; bypassSave = true; upd.click(); bypassSave = false; });
+    }, { capture: true });
+  };
+  const NOTES_LABEL = "Notes on progress or actions taken";
+  const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
+
+  // Label bar for this form; role = what THIS form is; other = the reference panel's story
+  const showStory = (role, num, sd, other) => {
+    ensureStyles();
+    document.getElementById("sn-spm-card")?.remove();
+    const card = el("div", "", "margin:6px 8px");
+    card.id = "sn-spm-card";
+    card.className = "spm-ui spm-card";
+    card.style.setProperty("--spm-c", ROLE[role].color);
+
+    let toggleBtn = null;
     if (other && other.id) {
-      const want = splitWanted();
-      bar.appendChild(smallButton(want ? `Hide ${ROLE[other.role].label.toLowerCase()}` :
-        `Show ${ROLE[other.role].label.toLowerCase()} side-by-side`, () => {
-        sessionStorage.setItem(KEY_SPLIT, want ? "0" : "1");
-        showSideBySide(role, num, sd, other);
-      }));
+      const name = ROLE[other.role].tag.toLowerCase();
+      const label = () => (splitWanted() ? `Hide ${name}` : `Show ${name} side-by-side`);
+      toggleBtn = smallButton(label(), () => {
+        sessionStorage.setItem(KEY_SPLIT, splitWanted() ? "0" : "1");
+        splitWanted() ? addSplit(role, other) : removeSplit();
+        toggleBtn.textContent = label();
+      });
     }
-    if (!other || !other.id || !splitWanted()) { removeSplit(); return; }
-    if (document.getElementById("sn-spm-ref-panel")) return;
+    card.appendChild(cardHead(role, num, sd, toggleBtn));
 
-    splitSavedMargin = document.body.style.getPropertyValue("margin-left");
-    widenOverlay();
-    document.body.style.setProperty("margin-left", "50vw", "important");
+    if (role === "COPY") {
+      const wn = notesControl();
+      if (wn) {
+        // Use the form's own Work notes field
+        wn.placeholder = `${NOTES_LABEL} (Work notes, internal only)`;
+        highlight(wn, "yellow");
+      } else {
+        // No Work notes on this form view: offer a box that is saved as a work note on Update
+        const body = el("div"); body.className = "spm-body";
+        const lab = el("label"); lab.className = "spm-label"; lab.htmlFor = "sn-spm-notes";
+        lab.append(el("div", "Notes on progress"), el("div", "or actions taken"));
+        const col = el("div");
+        noteBox = el("textarea"); noteBox.className = "spm-input"; noteBox.id = "sn-spm-notes";
+        noteBox.placeholder = "What was done this sprint, what's left, blockers…";
+        const hint = el("div", "Saved as a Work note (internal only) when you click Update.", "margin-top:3px");
+        hint.className = "spm-hint";
+        col.append(noteBox, hint);
+        body.append(lab, col);
+        card.appendChild(body);
+        interceptUpdate(num);
+      }
+    }
+    document.body.prepend(card);
 
-    const panel = el("div", "",
-      "position:fixed;top:0;left:0;bottom:0;width:50vw;z-index:2147483646;display:flex;" +
-      `flex-direction:column;background:#fff;border-right:4px solid ${ROLE[other.role].color}`);
-    panel.id = "sn-spm-ref-panel";
-    panel.appendChild(el("div", `${ROLE[other.role].label} — ${other.num}${quoted(other.sd)}  (reference)`,
-      `background:${ROLE[other.role].color};color:#fff;padding:6px 12px;font:700 14px Arial,sans-serif`));
-    const f = el("iframe", "", "flex:1;border:0;width:100%");
-    f.id = "sn-spm-ref-frame";
-    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}`;
-    panel.appendChild(f);
-    document.documentElement.appendChild(panel);
-    const d = document.getElementById("sn-spm-dock");
-    if (d) d.style.left = "calc(50vw + 8px)";
+    if (other && other.id && splitWanted()) addSplit(role, other);
+    else removeSplit();
   };
 
   // ---- Workflow ------------------------------------------------------------
@@ -564,6 +791,7 @@
     // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
       removeSplit();
+      showStory("ORIGINAL", num, gf().getValue("short_description") || "", null);
       const link = findCopyLink();
       if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
       const sd = gf().getValue("short_description") || "";
@@ -578,7 +806,7 @@
           if (!isOn()) return;
           clearInterval(countdown);
           markCopied(num);
-          setWf({ step: "COPY_OPEN", orig: num, origId: gf().getUniqueValue(), origSd: sd });
+          setWf({ step: "COPY_OPEN", orig: num, origId: recordId(), origSd: sd });
           logEvent(`Copy Story clicked on ${num}${sd ? ` "${sd}"` : ""}`);
           banner("wait for ServiceNow to open the copy.");
         }, { capture: true, once: true });
@@ -636,24 +864,27 @@
       logEvent(`${wf.orig} copied → ${num}${copySd ? ` "${copySd}"` : ""}`, `copied:${num}`);
       const st = setClosedState();
       if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
+      showStory("COPY", num, gf().getValue("short_description") || "",
+        { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
       const pts = gf().getControl(CFG.pointsField);
       if (pts) { highlight(pts, "yellow"); pts.focus(); pts.select?.(); }
       const upd = updateButton();
       if (upd) {
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
-          if (!isOn()) return;
+          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const points = gf().getValue(CFG.pointsField);
+          const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
+          if (note) logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
           setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
-            copy: num, copyId: gf().getUniqueValue(), copySd: gf().getValue("short_description") || "", points });
+            copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points });
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
         }, { capture: true, once: true });
       }
       banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
-        `set Points (yellow) to the actual points, then click Update (yellow) to save and close the copy. ` +
-        `${wf.orig} will reopen for the sprint change.`);
-      showSideBySide("COPY", num, gf().getValue("short_description") || "",
-        { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
+        `set Points (yellow) to the actual points, add ${NOTES_LABEL.toLowerCase()} ` +
+        `${notesControl() ? "in Work notes (yellow)" : "in the notes box at the top"}, ` +
+        `then click Update (yellow) to save and close the copy. ${wf.orig} will reopen for the sprint change.`);
       return;
     }
 
@@ -671,18 +902,18 @@
           logEvent(`${num} points changed from ${oldPts || "(empty)"} to ${wf.points} to match ${wf.copy || "the copy"} (not saved yet)`, `pts:${num}:${wf.points}`);
         }
       }
+      showStory("ORIGINAL", num, gf().getValue("short_description") || "",
+        { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
       const upd = updateButton();
       if (upd) {
         highlight(upd, "yellow");
         upd.addEventListener("click", () => {
-          if (!isOn()) return;
+          if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
           logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
           resetWf();
         }, { capture: true, once: true });
       }
-      showSideBySide("ORIGINAL", num, gf().getValue("short_description") || "",
-        { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
       banner(`wait: looking up the next sprint for ${num}…`);
       findNextSprint()
         .then((next) => {
@@ -713,7 +944,11 @@
     }
     lastMode = now;
   };
-  const tick = () => { suppressOldVersions(); watchMode(); ensureToggle(); processForm(); };
+  const tick = () => {
+    suppressOldVersions(); watchMode(); ensureToggle(); processForm();
+    if (isOn()) { beatDock(); beatRefPopup(); idleDock(); }
+    reapRefPopup(!isOn());
+  };
   tick();
   setInterval(tick, 500);
 })();

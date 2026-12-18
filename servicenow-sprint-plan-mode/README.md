@@ -6,17 +6,24 @@ Helps with sprint-planning rollover on ServiceNow Visual Task Boards:
 2. On the copy → State is set to Closed/Complete (green); Points and **Update** are highlighted yellow. Fix the points and click Update.
 3. Back on the original → Sprint is set to the next sprint (green), Points are copied from the copy (yellow), **Update** is highlighted yellow. Review and click Update.
 
-A status box in the bottom-left of the form shows:
+A status box at the bottom-left of the page (not inside the popups) shows:
 
 - **✔ the latest thing that happened**, for example `STRY0027996 copied → STRY0027997 "Copy of fake story"` or `STRY0027996 sprint changed from BA 2026-10-05 to BA 2026-10-19 (not saved yet)`;
 - **⚡ Next:** what to do now, in plain words;
 - **▸ History**: click to expand every step taken in this tab, newest first.
 
-× closes the box. Turning Sprint Plan Mode **off** removes everything the script added (highlights, the Copy Story button, the status box and red outlines). It does not undo field values it already changed on an unsaved form.
+✕ collapses the box to a small "show status" link. With no story open, it shows the latest action and what to do next. Turning Sprint Plan Mode **off** removes everything the script added (highlights, the Copy Story button, the status box and red outlines). It does not undo field values it already changed on an unsaved form.
 
-**Side-by-side:** while the copy is open, the original story loads in a panel on the left half of the story window (purple **ORIGINAL** label) next to the copy (blue **COPY** label). When the original reopens for the sprint change, the saved copy is shown on the left instead. ServiceNow's story overlay is widened to make room and put back to its normal size afterwards. The label bar's **Hide** button turns the panel off for the rest of the tab; `sideBySide: false` turns it off entirely. The left panel is for reference: the script doesn't change anything there.
+**Side-by-side:** while the copy is open, ServiceNow's story popup moves to the **left** half of the board and the original opens in a matching popup on the **right** half, same size, with ServiceNow's own form inside. Each has a label bar:
 
-**Missing fields:** on the original and the copy, empty **Theme**, **Product** and **Enhancement** fields are outlined red and listed in a red note, which clears as you fill them in. This never blocks the workflow. Fields not on the current form view are checked from the saved record and listed as "(not on this form)".
+- **left — COPY · Complete — work that was done** (green): the copy you are closing;
+- **right — ORIGINAL · Work planned** (blue): the story that moves to the next sprint.
+
+When the original reopens for the sprint change, ServiceNow's popup moves to the right and the copy is shown on the left. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely. The script changes nothing in the second popup; it only flags missing fields there.
+
+**Notes on the copy:** the copy's **Work notes** field is highlighted and labelled "Notes on progress or actions taken"; ServiceNow saves it with Update. If the form view has no Work notes field, a notes box appears in the COPY label bar instead and is saved as a work note just before the Update goes through.
+
+**Missing fields:** on the original and the copy, empty **Enhancement**, **Theme**, **Product** and **Project** fields are outlined red right on the form and listed in a red note, which clears as you fill them in. This never blocks the workflow. A field that isn't on the current form view is checked from the saved record and listed as "(not on this form view)"; add it to the view with ServiceNow's Configure › Form Layout.
 
 **Duplicate-copy safeguards (v2.2):** the script never clicks Copy Story twice for the same story within 12 hours, and if ServiceNow shows the original again instead of the copy, it waits (with a **Reset** button) instead of starting over. Version 2.1 started over in that case, which created copies in a loop.
 
@@ -61,8 +68,9 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `pointsField` / `sprintField` | `story_points` / `sprint` | Field names on the story table |
 | `autoClickCopy` | `false` | `true` = click Copy Story for you after a countdown (max one auto-click per minute) |
 | `copyDelayMs` | `3000` | Countdown length when `autoClickCopy` is on |
-| `sideBySide` | `true` | Show the other story (original or copy) on the left |
-| `requiredFields` | `enhancement`, `theme`, `product` | Fields to flag when empty (never blocks) |
+| `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
+| `notesField` | `work_notes` | Field used for the copy's notes on progress |
+| `requiredFields` | `enhancement`, `theme`, `product`, `project` | Fields to flag when empty (never blocks) |
 | `copyGuardMs` | 12 hours | A story copied within this time is never copied again; the status bar offers **Copy again** |
 
 It runs on any ServiceNow instance (`*.service-now.com` and `*.servicenowservices.com`). If yours uses a custom domain, add it to `matches` in `manifest.json`. On every other page the script stays idle: it only acts on story forms while the mode is on.
