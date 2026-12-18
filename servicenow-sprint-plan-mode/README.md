@@ -2,7 +2,9 @@
 
 Helps with sprint-planning rollover on ServiceNow Visual Task Boards.
 
-**On the board (while the mode is on):** every story card gets a small **points badge** next to its number (`– pts` when empty). **Double-click** it to edit; **Enter** saves straight to the story, **Esc** cancels. The **⇥** icon next to it (**Copy to next sprint**) opens that story's form (through its STRY number link, not the card's quick view) and starts Copy Story, which lands you in the side-by-side view below. ⇥ is not shown on Complete, Closed or Cancelled stories, which also covers the copies. It honours the 12-hour copy guard (asks before copying a story again) and copies once per click. Tiny red icons **E**, **T** and **P** show on a card when its **Enhancement**, **Theme** or **Product** is empty (hover for "Missing …"); fields marked "not needed" for that story are left out, and icons are not shown on Complete, Closed or Cancelled stories. Card data refreshes every 20 seconds. Cards are found by their STRY number, so this works with the board's own layout; `boardCards: false` turns it off.
+**On the board:** every story card gets a small **points badge** next to its number (`– pts` when empty). **Double-click** it to edit; **Enter** saves straight to the story, **Esc** cancels. The **⇥** icon next to it (**Copy to next sprint**) opens that story's form (through its STRY number link, not the card's quick view) and starts Copy Story, which lands you in the side-by-side view below. ⇥ is not shown on Complete, Closed or Cancelled stories, which also covers the copies. It honours the 12-hour copy guard (asks before copying a story again) and copies once per click. Tiny red icons **E**, **T** and **P** show on a card when its **Enhancement**, **Theme** or **Product** is empty (hover for "Missing …"); fields marked "not needed" for that story are left out, and icons are not shown on Complete, Closed or Cancelled stories. Card data refreshes every 20 seconds. The badges and icons stay on the cards when Sprint Plan Mode is off; ⇥ is then greyed out and does nothing until the mode is turned back on. Cards are found by their STRY number, so this works with the board's own layout; `boardCards: false` turns it off.
+
+**Point totals:** the board shows totals of the **visible** cards' points: **Σ** in each column header (all swimlanes), **Σ** in each swimlane header (all columns), and a small total at the top of each column within a swimlane. Cards or swimlanes hidden by a board filter are left out; a collapsed swimlane still counts. Totals update as points change or filters are applied, and are shown whether the mode is on or off; `boardTotals: false` turns them off.
 
 Rolling a story over:
 
@@ -83,6 +85,7 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `enhancementTable` | `rm_enhancement` | Table read for the Enhancement's short description |
 | `boardCards` | `true` | Points badge and ⇥ Copy to next sprint on board cards |
 | `noRolloverStates` | `/complete\|closed\|cancel/i` | States where ⇥ is hidden |
+| `boardTotals` | `true` | Point totals per column, swimlane and cell (visible cards only) |
 | `cardMissingFields` | Enhancement (E), Theme (T), Product (P) | Fields flagged with an icon on board cards when empty |
 | `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
 | `notesField` | `work_notes` | Field used for the copy's notes on progress |

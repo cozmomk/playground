@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.1.0
+// @version      3.3.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.1.0";
+  const VERSION = "3.3.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -60,6 +60,7 @@
     moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
     enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
     boardCards: true,                             // points badge + "Copy to next sprint" on board cards
+    boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     cardMissingFields: [
@@ -395,7 +396,7 @@
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
     document.getElementById("sn-spm-solo-popup")?.remove();
-    removeCardTools();
+    // board badges and icons stay (they work with the mode off); only ⇥ is switched off
     H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
     reapRefPopup(true);
@@ -1144,18 +1145,22 @@
     if (cardFetching || !nums.length) return;
     cardFetching = true;
     cardFetchAt = Date.now();
-    const q = encodeURIComponent(`numberIN${nums.join(",")}`);
     const extra = CFG.cardMissingFields.map((m) => m.field).join(",");
-    api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra}` +
-      `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${nums.length}`)
-      .then((rows) => {
-        for (const r of rows || []) {
-          const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
-          const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
-          cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
-            empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field) };
-        }
-      })
+    const chunks = [];
+    for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
+    chunks.reduce((prev, chunk) => prev.then(() => {
+      const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra}` +
+        `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
+        .then((rows) => {
+          for (const r of rows || []) {
+            const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
+            const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
+            cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
+              empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field) };
+          }
+        });
+    }), Promise.resolve())
       .catch((err) => log("card lookup failed", err.message))
       .finally(() => { cardFetching = false; });
   };
@@ -1202,6 +1207,7 @@
   };
 
   const startRollover = (num, leaf) => {
+    if (!isOn()) return;   // ⇥ is disabled while Sprint Plan Mode is off
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
     sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
@@ -1217,8 +1223,8 @@
     ensureStyles();
     const cards = findCards();
     const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
-    if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)].slice(0, 200));
-    else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))].slice(0, 200));
+    if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
+    else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
     for (const { num, leaf, card } of cards) {
       const info = cardInfo[num];
       if (!info) continue;
@@ -1269,9 +1275,80 @@
       const pill = tools.querySelector(".spm-pts");
       if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
       const go = tools.querySelector(".spm-roll");
-      if (go) go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
+      if (go) {
+        go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
+        const on = isOn();
+        if (go.disabled === on) {   // state changed: enable/disable
+          go.disabled = !on;
+          go.style.opacity = on ? "1" : ".35";
+          go.style.cursor = on ? "pointer" : "not-allowed";
+          go.title = on ? "Copy to next sprint: opens this card and starts the rollover side by side"
+            : "Copy to next sprint: turn on Sprint Plan Mode to use";
+        }
+      }
     }
   };
+  // ---- Board totals --------------------------------------------------------------
+  // Visual Task Board markup (captured from the live board):
+  //   column headers: li.v-lane-header-item#lane_<id> > header.vtb-lane-header > .vtb-lane-header-title
+  //   swimlanes:      li.swim-lane-li > .swim-lane-header .vtb-swimlane-header-title
+  //                   ... li.vtb-lane#lane_<id> (a column within the swimlane) > ... li.vtb-card
+  //   card number:    a.sn-card-component-detail
+  // Only visible cards count: a card or swimlane hidden by a filter (ng-hide / display:none) is
+  // left out. A collapsed swimlane still counts (its cards are not filtered, just folded away).
+  const isShown = (n) => !n.classList.contains("ng-hide") && getComputedStyle(n).display !== "none";
+  const cardPoints = (card) => {
+    const a = card.querySelector("a.sn-card-component-detail, a.open-record-button");
+    const num = a && a.textContent.trim();
+    const p = num && cardInfo[num] ? parseFloat(cardInfo[num].points) : NaN;
+    return Number.isFinite(p) ? p : 0;
+  };
+  const fmtTotal = (v) => `${Math.round(v * 10) / 10} pts`;
+  const putTotal = (anchor, where, kind, value, title) => {
+    if (!anchor) return;
+    const existing = where === "after" ? anchor.nextElementSibling : anchor.firstElementChild;
+    let t = existing && existing.classList.contains("spm-total") ? existing : null;
+    if (!t) {
+      t = mk(document, "span");
+      t.className = `spm-ui spm-total spm-total-${kind}`;
+      t.style.cssText = kind === "cell"
+        ? `display:block;text-align:right;margin:2px 6px 0 0;font:600 12px ${FONT};color:#fff;opacity:.9`
+        : `display:inline-block;margin-left:8px;padding:1px 8px;border-radius:10px;background:rgba(3,45,66,.12);` +
+          `color:${C.navy};font:700 12px ${FONT};vertical-align:middle;white-space:nowrap`;
+      stopCardEvents(t);
+      where === "after" ? anchor.after(t) : anchor.prepend(t);
+    }
+    const text = (kind === "cell" ? "" : "Σ ") + fmtTotal(value);
+    if (t.textContent !== text) t.textContent = text;
+    if (t.title !== title) t.title = title;
+  };
+  const boardTotals = () => {
+    if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
+    const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
+    if (!swimlanes.length) return;
+    ensureStyles();
+    const colTotals = {};
+    for (const sl of swimlanes) {
+      const laneShown = isShown(sl);
+      let laneTotal = 0;
+      for (const cell of sl.querySelectorAll("li.vtb-lane")) {
+        let cellTotal = 0;
+        for (const card of cell.querySelectorAll("li.vtb-card")) if (isShown(card)) cellTotal += cardPoints(card);
+        if (laneShown) {
+          colTotals[cell.id] = (colTotals[cell.id] || 0) + cellTotal;
+          laneTotal += cellTotal;
+        }
+        putTotal(cell, "prepend", "cell", cellTotal, "Points of the visible cards in this column of this swimlane");
+      }
+      putTotal(sl.querySelector(".vtb-swimlane-header-title"), "after", "lane", laneTotal,
+        "Points of the visible cards in this swimlane, all columns");
+    }
+    for (const h of document.querySelectorAll("li.v-lane-header-item")) {
+      putTotal(h.querySelector(".vtb-lane-header-title"), "after", "col", colTotals[h.id] || 0,
+        "Points of the visible cards in this column, all swimlanes");
+    }
+  };
+
   const removeCardTools = () => document.querySelectorAll(".spm-card-tools").forEach((n) => n.remove());
 
   // In the story form: was this story sent here by the board's "Copy to next sprint"?
@@ -1491,7 +1568,9 @@
   };
   const tick = () => {
     suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
-    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); boardCards(); }
+    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); }
+    boardCards();   // points badges and missing-field icons are always shown; ⇥ only works when ON
+    boardTotals();  // point totals per column, swimlane and cell (visible cards only)
     reapRefPopup(!isOn());
   };
   tick();
