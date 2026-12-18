@@ -6,7 +6,13 @@ Helps with sprint-planning rollover on ServiceNow Visual Task Boards:
 2. On the copy → State is set to Closed/Complete (green); Points and **Update** are highlighted yellow. Fix the points and click Update.
 3. Back on the original → Sprint is set to the next sprint (green), Points are copied from the copy (yellow), **Update** is highlighted yellow. Review and click Update.
 
-A status box in the bottom-left of the form shows which step you are on (× closes it).
+A status box in the bottom-left of the form shows:
+
+- **✔ the latest thing that happened**, for example `STRY0027996 copied → STRY0027997 "Copy of fake story"` or `STRY0027996 sprint changed from BA 2026-10-05 to BA 2026-10-19 (not saved yet)`;
+- **⚡ Next:** what to do now, in plain words;
+- **▸ History**: click to expand every step taken in this tab, newest first.
+
+× closes the box. Turning Sprint Plan Mode **off** removes everything the script added (highlights, the Copy Story button, the status box and red outlines). It does not undo field values it already changed on an unsaved form.
 
 **Missing fields:** on the original and the copy, empty **Theme**, **Product** and **Enhancement** fields are outlined red and listed in a red note, which clears as you fill them in. This never blocks the workflow. Fields not on the current form view are checked from the saved record and listed as "(not on this form)".
 
