@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.9.1";
+  const VERSION = "2.9.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -135,6 +135,13 @@
     const now = Date.now();
     for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
     c[num] = now;
+    const json = JSON.stringify(c);
+    localStorage.setItem(KEY_COPIED, json);
+    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
+  };
+  const unmarkCopied = (num) => {
+    const c = getCopied();
+    delete c[num];
     const json = JSON.stringify(c);
     localStorage.setItem(KEY_COPIED, json);
     document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
@@ -346,7 +353,7 @@
     const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
     if (storyAlive) return;
     d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
-    if (d && d.dataset.owner === "top") return;
+    if (d && d.dataset.owner === "top" && getLog().length === renderedLogLen) return;
     current = { text: "open a story on the board, then click Copy Story in its top bar to roll it over." };
     renderBanner();
   };
@@ -360,6 +367,7 @@
     touched.clear();
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
+    document.getElementById("sn-spm-solo-popup")?.remove();
     H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
     reapRefPopup(true);
@@ -625,6 +633,7 @@
       pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
     }
     const r0 = JSON.parse(pop.dataset.snSpmRect);
+    sessionStorage.setItem(KEY_GEO, JSON.stringify(r0));
     const W = pw.innerWidth, gap = 16;
     const w = Math.min(r0.width, (W - 3 * gap) / 2);
     const leftX = Math.max(gap, W / 2 - gap / 2 - w);
@@ -659,6 +668,68 @@
 
   // The second popup lives in the board's document; it is removed when its story frame stops
   // checking in (popup closed) or when the mode is turned off.
+  // ---- Copy deleted: keep the original open --------------------------------------
+  // Deleting the copy closes ServiceNow's popup layer, which also holds the second popup
+  // (the original). The board frame notices, checks with ServiceNow that the copy is really
+  // gone, and reopens the original on its own, where ServiceNow's popup usually sits.
+  const KEY_GEO = "sn_spm_popup_geo";
+  const isBoardFrame = () => {
+    try { return !onStoryForm() && (location.pathname.includes("vtb.do") || !!document.querySelector(".sn-vtb, .sn-vtb-body")); }
+    catch { return false; }
+  };
+  const openSolo = (wf, note) => {
+    document.getElementById("sn-spm-solo-popup")?.remove();
+    ensureStyles();
+    const geo = JSON.parse(sessionStorage.getItem(KEY_GEO) || "null") ||
+      { top: 30, width: Math.min(900, innerWidth - 40), height: innerHeight - 60 };
+    const w = Math.min(geo.width, innerWidth - 32);
+    const sp = mk(document, "div", "",
+      `position:fixed;left:${Math.max(16, (innerWidth - w) / 2)}px;top:${geo.top}px;width:${w}px;height:${geo.height}px;` +
+      "z-index:1061;display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;" +
+      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden");
+    sp.id = "sn-spm-solo-popup";
+    sp.className = "spm-ui";
+    const head = mk(document, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
+    head.style.setProperty("--spm-c", ROLE.ORIGINAL.color);
+    const tools = mk(document, "span", "", "display:flex;gap:8px;align-items:center");
+    const hint = mk(document, "span", note); hint.className = "spm-hint";
+    const x = smallButton("✕ Close", () => sp.remove());
+    tools.append(hint, x);
+    head.appendChild(cardHead("ORIGINAL", wf.orig, wf.origSd, tools));
+    const f = mk(document, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+    f.id = "sn-spm-solo-frame";
+    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(wf.origId)}` + (wf.view ? `&sysparm_view=${encodeURIComponent(wf.view)}` : "");
+    sp.append(head, f);
+    document.body.appendChild(sp);
+  };
+  let rescueBusy = false;
+  const rescueOriginal = () => {
+    if (rescueBusy || !document.body || !isBoardFrame()) return;
+    const wf = getWf();
+    if (wf.step !== "COPY_OPEN" || !wf.copyDeleted || !wf.origId) return;
+    const rp = document.getElementById("sn-spm-ref-popup");
+    if (rp && Date.now() - Number(rp.dataset.beat || 0) < 1500) return;   // the copy's popup is still up
+    rescueBusy = true;
+    const finish = (deleted) => {
+      rescueBusy = false;
+      const w = getWf();
+      if (!deleted) { setWf({ ...w, copyDeleted: false, deleting: null }); return; }   // copy still exists
+      rp?.remove();
+      restorePopups(document);
+      unmarkCopied(w.orig);   // no copy any more: it may be copied again
+      logEvent(`${w.copyNum || "The copy"} deleted (Delete pressed on the COPY)`, `deleted:${w.copyNum}`);
+      const note = w.origDone
+        ? "copy deleted — this was already saved with the next sprint; change Sprint back if it isn't rolling over"
+        : "copy deleted — kept open, unchanged";
+      logEvent(`${w.orig} kept open after the copy was deleted` + (w.origDone ? " (it was already saved with the next sprint)" : ""));
+      resetWf();
+      openSolo(w, note);
+    };
+    api(`/api/now/table/${CFG.table}/${wf.copyId}?sysparm_fields=sys_id`)
+      .then((r) => finish(!r || !r.sys_id))
+      .catch((err) => finish(/HTTP 404/.test(err.message)));
+  };
+
   const reapRefPopup = (force) => {
     const rp = document.getElementById("sn-spm-ref-popup");
     if (!rp) return;
@@ -1125,6 +1196,22 @@
             copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points });
         }, { capture: true, once: true });
       }
+      for (const del of document.querySelectorAll("#sysverb_delete, #sysverb_delete_bottom")) {
+        del.addEventListener("click", () => {
+          if (!isOn()) return;
+          let view = "";
+          try { view = gf().getViewName() || ""; } catch {}
+          setWf({ ...getWf(), deleting: Date.now(), copyNum: num, copyId: recordId(), view });
+        }, { capture: true });
+      }
+      document.getElementById("sysverb_update_and_stay")?.addEventListener("click", () => {
+        const w = getWf();
+        if (w.deleting) setWf({ ...w, deleting: null });   // saved instead of deleted
+      }, { capture: true });
+      window.addEventListener("pagehide", () => {
+        const w = getWf();
+        if (w.step === "COPY_OPEN" && w.deleting && Date.now() - w.deleting < 10 * 60 * 1000) setWf({ ...w, copyDeleted: true });
+      });
       const hasRef = !!(wf.origId && splitWanted() && popupNode());
       banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
         `① On the COPY (left): set Points (yellow) to the actual points and add ${NOTES_LABEL.toLowerCase()} ` +
@@ -1194,7 +1281,7 @@
   };
   const tick = () => {
     suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
-    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); }
+    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); }
     reapRefPopup(!isOn());
   };
   tick();
