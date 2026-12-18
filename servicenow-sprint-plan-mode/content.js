@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.3.1";
+  const VERSION = "2.4.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -33,6 +33,7 @@
     autoClickCopy: false,                         // true = click Copy Story for you after a countdown
     copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
     copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
+    requiredFields: ["enhancement", "theme", "product"], // outlined red when empty (never blocks)
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -148,27 +149,49 @@
     el.style.setProperty("color", fg, "important");
   };
 
-  // Status banner shown inside the frame that holds the story form
-  const banner = (text, action) => {
-    let b = document.getElementById("sn-spm-banner");
+  // Messages sit in a dock at the bottom-left of the form frame, clear of the header buttons
+  const dock = () => {
+    let d = document.getElementById("sn-spm-dock");
+    if (!d) {
+      d = document.createElement("div");
+      d.id = "sn-spm-dock";
+      d.style.cssText =
+        "position:fixed;bottom:8px;left:8px;z-index:2147483647;max-width:440px;" +
+        "display:flex;flex-direction:column;gap:6px;font:600 13px Arial,sans-serif";
+      document.body.appendChild(d);
+      const css = document.createElement("style");
+      css.textContent =
+        ".sn-spm-missing{outline:3px solid #dc3545 !important;background-color:#f8d7da !important}";
+      document.head.appendChild(css);
+    }
+    return d;
+  };
+  const dockBox = (id, bg) => {
+    let b = document.getElementById(id);
     if (!b) {
       b = document.createElement("div");
-      b.id = "sn-spm-banner";
-      b.style.cssText =
-        "position:fixed;top:8px;right:8px;z-index:2147483647;max-width:420px;" +
-        "background:#1f2d3d;color:#fff;padding:8px 12px;border-radius:6px;" +
-        "font:600 13px Arial,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.3)";
-      document.body.appendChild(b);
+      b.id = id;
+      b.style.cssText = `background:${bg};color:#fff;padding:8px 12px;border-radius:6px;` +
+        "box-shadow:0 4px 12px rgba(0,0,0,.3)";
+      dock().appendChild(b);
     }
+    return b;
+  };
+  const smallButton = (label, onClick) => {
+    const a = document.createElement("button");
+    a.type = "button";
+    a.textContent = label;
+    a.style.cssText = "margin-left:8px;padding:2px 8px;border-radius:4px;border:0;cursor:pointer";
+    a.onclick = onClick;
+    return a;
+  };
+
+  // Status message for the current step
+  const banner = (text, action) => {
+    const b = dockBox("sn-spm-banner", "#1f2d3d");
     b.textContent = "⚡ " + text + " ";
-    if (action) {
-      const a = document.createElement("button");
-      a.type = "button";
-      a.textContent = action.label;
-      a.style.cssText = "margin-left:8px;padding:2px 8px;border-radius:4px;border:0;cursor:pointer";
-      a.onclick = action.onClick;
-      b.appendChild(a);
-    }
+    if (action) b.appendChild(smallButton(action.label, action.onClick));
+    b.appendChild(smallButton("×", () => b.remove()));
   };
   const clearBanner = () => document.getElementById("sn-spm-banner")?.remove();
 
@@ -281,6 +304,63 @@
     return null;
   };
 
+  // ---- Required fields (outlined red when empty; never blocks) --------------
+  const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
+  const checkRequired = () => {
+    const g = gf();
+    const missing = [];
+    const offForm = [];
+    for (const f of CFG.requiredFields) {
+      let ctl = null, label = f;
+      try { ctl = g.getDisplayBox(f) || g.getControl(f); } catch {}
+      try { label = (g.getLabelOf(f) || f).trim(); } catch {}
+      if (ctl) {
+        const empty = !String(g.getValue(f) || "").trim();
+        ctl.classList.toggle("sn-spm-missing", empty);
+        if (empty) missing.push(label);
+      } else {
+        offForm.push(f);
+      }
+    }
+    // Fields not on this form view: read the saved record once
+    const id = g.getUniqueValue && g.getUniqueValue();
+    if (offForm.length && id && id !== "-1") {
+      if (!apiValues[id]) {
+        apiValues[id] = "loading";
+        api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${offForm.join(",")}&sysparm_exclude_reference_link=true`)
+          .then((r) => { apiValues[id] = r || {}; })
+          .catch((e) => { apiValues[id] = { _error: e.message }; });
+      } else if (typeof apiValues[id] === "object" && !apiValues[id]._error) {
+        for (const f of offForm) {
+          if (!String(apiValues[id][f] || "").trim()) missing.push(`${f[0].toUpperCase()}${f.slice(1)} (not on this form)`);
+        }
+      }
+    }
+    const note = document.getElementById("sn-spm-missing-note");
+    if (!missing.length) { note?.remove(); return; }
+    const text = `Missing: ${missing.join(", ")}. Fill in before saving (not required by the script).`;
+    if (note && note.dataset.text === text) return;
+    const n = dockBox("sn-spm-missing-note", "#b02a37");
+    n.dataset.text = text;
+    n.textContent = "⚠ " + text;
+  };
+
+  // A "Copy Story" button in the form header, next to Update (the real one is in a menu)
+  const addCopyButton = (onClick) => {
+    if (document.getElementById("sn-spm-copy-btn")) return;
+    const b = document.createElement("button");
+    b.id = "sn-spm-copy-btn";
+    b.type = "button";
+    b.textContent = "Copy Story";
+    const upd = updateButton();
+    b.className = upd ? upd.className.replace(/\baction_context\b/g, "") : "btn btn-default";
+    b.style.setProperty("margin-right", "4px");
+    highlight(b, "yellow");
+    b.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); onClick(); });
+    if (upd && upd.parentNode) upd.parentNode.insertBefore(b, upd);
+    else { b.style.cssText += ";position:fixed;top:8px;right:8px;z-index:2147483647"; document.body.appendChild(b); }
+  };
+
   // ---- Workflow ------------------------------------------------------------
   let handledKey = null;   // stops re-running a step on the same page
   let countdown = null;
@@ -289,6 +369,7 @@
     if (!isOn() || !document.body || !onStoryForm()) return;
     const num = storyNumber();
     if (!num.startsWith("STRY")) return;
+    checkRequired();
 
     const wf = getWf();
     const key = `${wf.step}:${num}`;
@@ -300,8 +381,11 @@
       const link = findCopyLink();
       if (!link) { banner(`No "Copy Story" link found on ${num}.`); return; }
 
-      // Whoever clicks Copy Story (you, or the optional auto-click), this records it
+      // Whoever clicks Copy Story (you, the header button, or auto-click), this records it
+      let armed = false;
       const arm = () => {
+        if (armed) return;
+        armed = true;
         highlight(link, "yellow");
         link.addEventListener("click", () => {
           clearInterval(countdown);
@@ -310,6 +394,13 @@
           banner(`Copying ${num}…`);
         }, { capture: true, once: true });
       };
+
+      addCopyButton(() => {
+        const prevAt = copiedAt(num);
+        if (prevAt && !confirm(`${num} was already copied at ${new Date(prevAt).toLocaleTimeString()}. Copy it again?`)) return;
+        arm();
+        link.click();
+      });
 
       const prev = copiedAt(num);
       if (prev) {
@@ -321,7 +412,7 @@
       }
 
       arm();
-      if (!CFG.autoClickCopy) { banner(`${num}: click Copy Story to start.`); return; }
+      if (!CFG.autoClickCopy) { banner(`${num}: click Copy Story (top bar) to start.`); return; }
 
       const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
       if (Date.now() - last < 60 * 1000) {
