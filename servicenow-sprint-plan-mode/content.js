@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.7.0";
+  const VERSION = "2.8.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -148,9 +148,9 @@
     original: "#1565c0",   // ORIGINAL: work planned
     red: "#c62828"
   };
-  const ensureStyles = () => {
-    if (document.getElementById("sn-spm-style")) return;
-    const css = document.createElement("style");
+  const ensureStyles = (doc = document) => {
+    if (doc.getElementById("sn-spm-style")) return;
+    const css = doc.createElement("style");
     css.id = "sn-spm-style";
     css.textContent = `
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
@@ -184,7 +184,7 @@
       .spm-history{margin-top:4px;max-height:180px;overflow:auto;font-size:12px;color:${C.muted}}
       .spm-history div{padding:2px 0;border-top:1px solid ${C.line}}
     `;
-    (document.head || document.documentElement).appendChild(css);
+    (doc.head || doc.documentElement).appendChild(css);
   };
 
   const PALETTE = {
@@ -205,38 +205,43 @@
     el.style.setProperty("color", fg, "important");
   };
 
-  // Messages sit in a dock at the bottom of the story's own half, clear of the header buttons
-  let mainSide = "left";   // which half the story form uses when the split view is on
-  const placeDock = (d) => {
-    const split = !!document.getElementById("sn-spm-ref-panel");
-    d.style.left = split && mainSide === "right" ? "calc(50vw + 10px)" : "10px";
+  // The status box lives at the bottom-left of the whole page (the top window), not in a popup
+  const H = () => {
+    try { const d = window.top.document; if (d && d.documentElement) return d; } catch {}
+    return document;
+  };
+  const mk = (doc, tag, text, css) => {
+    const e = doc.createElement(tag);
+    if (text) e.textContent = text;
+    if (css) e.style.cssText = css;
+    return e;
   };
   const dock = () => {
-    ensureStyles();
-    let d = document.getElementById("sn-spm-dock");
+    const doc = H();
+    ensureStyles(doc);
+    let d = doc.getElementById("sn-spm-dock");
     if (!d) {
-      d = document.createElement("div");
+      d = mk(doc, "div", "", "position:fixed;bottom:12px;left:12px;z-index:2147483647;width:460px;" +
+        "max-width:calc(100vw - 24px);display:flex;flex-direction:column;gap:6px");
       d.id = "sn-spm-dock";
       d.className = "spm-ui";
-      d.style.cssText = "position:fixed;bottom:10px;left:10px;z-index:2147483647;width:440px;" +
-        "max-width:calc(50vw - 20px);display:flex;flex-direction:column;gap:6px";
-      document.documentElement.appendChild(d);
+      doc.documentElement.appendChild(d);
     }
-    placeDock(d);
     return d;
   };
   const dockBox = (id, warn) => {
-    let b = document.getElementById(id);
+    const doc = H();
+    let b = doc.getElementById(id);
     if (!b) {
-      b = document.createElement("div");
+      b = mk(doc, "div");
       b.id = id;
       b.className = "spm-box" + (warn ? " spm-warn" : "");
       dock().appendChild(b);
     }
     return b;
   };
-  const smallButton = (label, onClick) => {
-    const a = document.createElement("button");
+  const smallButton = (label, onClick, doc = document) => {
+    const a = doc.createElement("button");
     a.type = "button";
     a.className = "spm-btn";
     a.textContent = label;
@@ -249,6 +254,7 @@
   // box shows the latest one, the next thing to do, and an expandable history.
   const KEY_LOG = "sn_spm_log";
   const KEY_LOG_OPEN = "sn_spm_log_open";
+  const KEY_DOCK_MIN = "sn_spm_dock_min";   // "1" = status box collapsed
   const getLog = () => {
     try { return JSON.parse(sessionStorage.getItem(KEY_LOG)) || []; } catch { return []; }
   };
@@ -271,36 +277,70 @@
   let current = null;   // { text, action } of the current "Next:" instruction
   const renderBanner = () => {
     if (!current || !isOn() || !document.body) return;
+    const doc = H();
     const b = dockBox("sn-spm-banner");
     b.replaceChildren();
+    if (sessionStorage.getItem(KEY_DOCK_MIN) === "1") {   // collapsed with ✕
+      const t = mk(doc, "div", "▸ Sprint Plan Mode: show status"); t.className = "spm-link"; t.style.marginTop = "0";
+      t.onclick = () => { sessionStorage.setItem(KEY_DOCK_MIN, "0"); renderBanner(); };
+      b.appendChild(t);
+      const dk = dock();
+      dk.dataset.owner = isStoryFrame() ? "story" : "top";
+      dk.dataset.beat = String(Date.now());
+      return;
+    }
     const l = getLog();
     const last = l[l.length - 1];
     if (last) {
-      const d = el("div"); d.className = "spm-last";
-      d.append(el("b", "✔ "), el("span", last.msg));
+      const d = mk(doc, "div"); d.className = "spm-last";
+      d.append(mk(doc, "b", "✔ "), mk(doc, "span", last.msg));
       b.appendChild(d);
     }
-    const row = el("div"); row.className = "spm-row";
-    const next = el("div", "", "flex:1"); next.className = "spm-next";
-    next.append(el("b", "Next: "), el("span", current.text));
+    const row = mk(doc, "div"); row.className = "spm-row";
+    const next = mk(doc, "div", "", "flex:1"); next.className = "spm-next";
+    next.append(mk(doc, "b", "Next: "), mk(doc, "span", current.text));
     row.appendChild(next);
-    if (current.action) row.appendChild(smallButton(current.action.label, current.action.onClick));
-    const x = smallButton("✕", () => clearBanner()); x.title = "Close"; row.appendChild(x);
+    if (current.action) row.appendChild(smallButton(current.action.label, current.action.onClick, doc));
+    const x = smallButton("✕", () => { sessionStorage.setItem(KEY_DOCK_MIN, "1"); renderBanner(); }, doc);
+    x.title = "Collapse"; row.appendChild(x);
     b.appendChild(row);
     if (l.length) {
       const open = sessionStorage.getItem(KEY_LOG_OPEN) === "1";
-      const t = el("div", `${open ? "▾ Hide history" : "▸ Show history"} (${l.length})`); t.className = "spm-link";
+      const t = mk(doc, "div", `${open ? "▾ Hide history" : "▸ Show history"} (${l.length})`); t.className = "spm-link";
       t.onclick = () => { sessionStorage.setItem(KEY_LOG_OPEN, open ? "0" : "1"); renderBanner(); };
       b.appendChild(t);
       if (open) {
-        const list = el("div"); list.className = "spm-history";
-        for (const e of l.slice().reverse()) list.appendChild(el("div", `${hhmm(e.t)}  ·  ${e.msg}`));
+        const list = mk(doc, "div"); list.className = "spm-history";
+        for (const e of l.slice().reverse()) list.appendChild(mk(doc, "div", `${hhmm(e.t)}  ·  ${e.msg}`));
         b.appendChild(list);
       }
     }
+    const dk = dock();
+    dk.dataset.owner = isStoryFrame() ? "story" : "top";
+    dk.dataset.beat = String(Date.now());
   };
   const banner = (text, action) => { current = { text, action }; renderBanner(); };
-  const clearBanner = () => { current = null; document.getElementById("sn-spm-banner")?.remove(); };
+  const clearBanner = () => { current = null; H().getElementById("sn-spm-banner")?.remove(); };
+
+  // Story frames keep the status box "alive"; when no story is open (popup closed), the top
+  // window takes it over and shows the latest action with a hint for what to do next.
+  // A frame showing a story form we work on (not the reference popup)
+  const isStoryFrame = () => { try { return onStoryForm() && !isRefFrame(); } catch { return false; } };
+  const beatDock = () => {
+    if (!current || !isStoryFrame()) return;
+    const d = H().getElementById("sn-spm-dock");
+    if (d) { d.dataset.owner = "story"; d.dataset.beat = String(Date.now()); }
+  };
+  const idleDock = () => {
+    if (window !== window.top || !isOn() || !document.body || isStoryFrame()) return;
+    const d = document.getElementById("sn-spm-dock");
+    const storyAlive = d && d.dataset.owner === "story" && Date.now() - Number(d.dataset.beat || 0) < 3000;
+    if (storyAlive) return;
+    d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
+    if (d && d.dataset.owner === "top") return;
+    current = { text: "open a story on the board, then click Copy Story in its top bar to roll it over." };
+    renderBanner();
+  };
 
   // Turning the mode off removes everything the script added to the page
   const cleanupUi = () => {
@@ -311,8 +351,9 @@
     touched.clear();
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
-    document.getElementById("sn-spm-dock")?.remove();
+    H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
+    reapRefPopup(true);
     document.getElementById("sn-spm-card")?.remove();
     noteBox = null;
     current = null;
@@ -435,6 +476,7 @@
   // ---- Required fields (outlined red when empty; never blocks) --------------
   const apiValues = {};   // sys_id -> values of required fields that aren't on this form view
   const checkRequired = () => {
+    ensureStyles();   // red outlines need the stylesheet in this form's own document
     const g = gf();
     const missing = [];
     const offForm = [];
@@ -466,11 +508,12 @@
         }
       }
     }
-    const note = document.getElementById("sn-spm-missing-note");
+    const noteId = isRefFrame() ? "sn-spm-missing-ref" : "sn-spm-missing-main";
+    const note = H().getElementById(noteId);
     if (!missing.length) { note?.remove(); return; }
-    const text = `Missing: ${missing.join(", ")}. Fill in before saving (not required by the script).`;
+    const text = `${storyNumber()} is missing ${missing.join(", ")}. Fill in before saving (not required by the script).`;
     if (note && note.dataset.text === text) return;
-    const n = dockBox("sn-spm-missing-note", true);
+    const n = dockBox(noteId, true);
     n.dataset.text = text;
     n.textContent = "⚠ " + text;
   };
@@ -505,81 +548,119 @@
   };
   const quoted = (t) => (t ? ` "${t}"` : "");
 
-  const cardHead = (role, num, sd, extra) => {
-    const h = el("div"); h.className = "spm-head";
-    const tag = el("span", ROLE[role].tag); tag.className = "spm-tag";
-    const title = el("span", ROLE[role].title); title.className = "spm-title";
-    const sub = el("span", `${num}${quoted(sd)}`); sub.className = "spm-sub"; sub.title = sub.textContent;
+  const cardHead = (role, num, sd, extra, doc = document) => {
+    const h = mk(doc, "div"); h.className = "spm-head";
+    const tag = mk(doc, "span", ROLE[role].tag); tag.className = "spm-tag";
+    const title = mk(doc, "span", ROLE[role].title); title.className = "spm-title";
+    const sub = mk(doc, "span", `${num}${quoted(sd)}`); sub.className = "spm-sub"; sub.title = sub.textContent;
     h.append(tag, title, sub);
     if (extra) h.appendChild(extra);
     return h;
   };
 
-  // ServiceNow's story overlay (the dialog holding this frame), if there is one
-  const overlayNodes = () => {
+  // ServiceNow's story popup: the dialog (or first positioned box) holding this frame
+  const popupNode = () => {
     try {
       const fe = window.frameElement;
-      const dlg = fe && fe.closest(".modal-dialog, [role=dialog], .modal-content");
-      return [...new Set([dlg, dlg && dlg.closest(".modal-dialog")].filter(Boolean))];
-    } catch { return []; }
-  };
-  const widenOverlay = () => {
-    for (const node of overlayNodes()) {
-      if (node.dataset.snSpmWidth === undefined) {   // original size, kept on the overlay itself
-        node.dataset.snSpmWidth = node.style.width;
-        node.dataset.snSpmMaxWidth = node.style.maxWidth;
+      if (!fe) return null;
+      const pw = fe.ownerDocument.defaultView;
+      for (let n = fe.parentElement; n && n !== fe.ownerDocument.body; n = n.parentElement) {
+        if (n.matches(".modal-dialog, [role=dialog]")) return n;
+        const pos = pw.getComputedStyle(n).position;
+        if (pos === "fixed" || pos === "absolute") return n;
       }
-      node.style.width = "96vw";
-      node.style.maxWidth = "96vw";
-    }
-  };
-  const restoreOverlay = () => {
-    for (const node of overlayNodes()) {
-      if (node.dataset.snSpmWidth === undefined) continue;
-      node.style.width = node.dataset.snSpmWidth;
-      node.style.maxWidth = node.dataset.snSpmMaxWidth;
-      delete node.dataset.snSpmWidth;
-      delete node.dataset.snSpmMaxWidth;
-    }
+    } catch {}
+    return null;
   };
 
-  let splitSaved = null;   // { prop, val } body margin we changed
-  const removeSplit = () => {
-    document.getElementById("sn-spm-ref-panel")?.remove();
-    if (splitSaved && document.body) {
-      splitSaved.val ? document.body.style.setProperty(splitSaved.prop, splitSaved.val)
-        : document.body.style.removeProperty(splitSaved.prop);
-      splitSaved = null;
+  // Move ServiceNow's popup to its half of the board and return where the second one goes.
+  // The popup's own style and size are kept on the element, so later pages can restore them.
+  const placePopups = (mainSide) => {
+    const pop = popupNode();
+    if (!pop) return null;
+    const pd = pop.ownerDocument;
+    const pw = pd.defaultView;
+    if (pop.dataset.snSpmCss === undefined) {
+      const r = pop.getBoundingClientRect();
+      pop.dataset.snSpmCss = pop.style.cssText;
+      pop.dataset.snSpmRect = JSON.stringify({ top: r.top, width: r.width, height: r.height });
     }
-    restoreOverlay();
-    const d = document.getElementById("sn-spm-dock");
-    if (d) placeDock(d);
+    const r0 = JSON.parse(pop.dataset.snSpmRect);
+    const W = pw.innerWidth, gap = 16;
+    const w = Math.min(r0.width, (W - 3 * gap) / 2);
+    const leftX = Math.max(gap, W / 2 - gap / 2 - w);
+    const rightX = W / 2 + gap / 2;
+    pop.style.cssText = pop.dataset.snSpmCss +
+      `;position:fixed !important;left:${leftX}px !important;top:${r0.top}px !important;` +
+      `width:${w}px !important;height:${r0.height}px !important;margin:0 !important;` +
+      "transform:none !important;max-width:none !important";
+    if (mainSide === "right") pop.style.setProperty("left", `${rightX}px`, "important");
+    const z = parseInt(pw.getComputedStyle(pop).zIndex, 10);
+    return { pd, x: mainSide === "left" ? rightX : leftX, top: r0.top, w, h: r0.height, z: Number.isFinite(z) ? z : 1050 };
+  };
+  const restorePopups = (doc) => {
+    try {
+      for (const n of doc.querySelectorAll("[data-sn-spm-css]")) {
+        n.style.cssText = n.dataset.snSpmCss;
+        delete n.dataset.snSpmCss;
+        delete n.dataset.snSpmRect;
+      }
+    } catch {}
+  };
+
+  // The second popup lives in the board's document; it is removed when its story frame stops
+  // checking in (popup closed) or when the mode is turned off.
+  const reapRefPopup = (force) => {
+    const rp = document.getElementById("sn-spm-ref-popup");
+    if (!rp) return;
+    if (force || Date.now() - Number(rp.dataset.beat || 0) > 4000) {
+      rp.remove();
+      restorePopups(document);
+    }
+  };
+  let refDoc = null;   // board document holding our second popup
+  const beatRefPopup = () => {
+    const rp = refDoc && refDoc.getElementById("sn-spm-ref-popup");
+    if (rp) rp.dataset.beat = String(Date.now());
+  };
+  const removeSplit = () => {
+    const pop = popupNode();
+    const pd = (pop && pop.ownerDocument) || refDoc;
+    if (pd) {
+      pd.getElementById("sn-spm-ref-popup")?.remove();
+      restorePopups(pd);
+    }
+    refDoc = null;
   };
   const addSplit = (role, other) => {
-    if (document.getElementById("sn-spm-ref-panel")) return;
-    mainSide = ROLE[role].side;
-    const panelSide = ROLE[other.role].side;
-    const prop = mainSide === "left" ? "margin-right" : "margin-left";
-    splitSaved = { prop, val: document.body.style.getPropertyValue(prop) };
-    widenOverlay();
-    document.body.style.setProperty(prop, "50vw", "important");
-
-    const panel = el("div", "",
-      `position:fixed;top:0;bottom:0;${panelSide}:0;width:50vw;z-index:2147483646;display:flex;` +
-      `flex-direction:column;background:#f4f6f8;padding:8px;gap:8px;` +
-      `border-${panelSide === "left" ? "right" : "left"}:1px solid ${C.border}`);
-    panel.id = "sn-spm-ref-panel";
-    panel.className = "spm-ui";
-    const head = el("div"); head.className = "spm-card"; head.style.setProperty("--spm-c", ROLE[other.role].color);
-    const ro = el("span", "reference"); ro.className = "spm-hint";
-    head.appendChild(cardHead(other.role, other.num, other.sd, ro));
-    const f = el("iframe", "", `flex:1;border:1px solid ${C.border};border-radius:4px;width:100%;background:#fff`);
-    f.id = "sn-spm-ref-frame";
-    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}`;
-    panel.append(head, f);
-    document.documentElement.appendChild(panel);
-    const d = document.getElementById("sn-spm-dock");
-    if (d) placeDock(d);
+    const place = placePopups(ROLE[role].side);
+    if (!place) return;   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+    const { pd } = place;
+    refDoc = pd;
+    ensureStyles(pd);
+    let rp = pd.getElementById("sn-spm-ref-popup");
+    if (rp && rp.dataset.sysId !== other.id) { rp.remove(); rp = null; }
+    if (!rp) {
+      rp = mk(pd, "div");
+      rp.id = "sn-spm-ref-popup";
+      rp.className = "spm-ui";
+      rp.dataset.sysId = other.id;
+      const head = mk(pd, "div", "", "margin:8px 8px 0"); head.className = "spm-card";
+      head.style.setProperty("--spm-c", ROLE[other.role].color);
+      const ro = mk(pd, "span", "reference"); ro.className = "spm-hint";
+      head.appendChild(cardHead(other.role, other.num, other.sd, ro, pd));
+      const f = mk(pd, "iframe", "", "flex:1;border:0;width:100%;background:#fff");
+      f.id = "sn-spm-ref-frame";
+      const view = new URLSearchParams(location.search).get("sysparm_view") ||
+        document.getElementById("sysparm_view")?.value || "";
+      f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}` + (view ? `&sysparm_view=${encodeURIComponent(view)}` : "");
+      rp.append(head, f);
+      pd.body.appendChild(rp);
+    }
+    rp.style.cssText = `position:fixed;left:${place.x}px;top:${place.top}px;width:${place.w}px;height:${place.h}px;` +
+      `z-index:${place.z};display:flex;flex-direction:column;gap:8px;background:#fff;border-radius:4px;` +
+      "box-shadow:0 5px 15px rgba(0,0,0,.45);overflow:hidden";
+    rp.dataset.beat = String(Date.now());
   };
 
   // ---- Notes on the copy ------------------------------------------------------
@@ -629,7 +710,7 @@
   const showStory = (role, num, sd, other) => {
     ensureStyles();
     document.getElementById("sn-spm-card")?.remove();
-    const card = el("div", "", "margin:8px");
+    const card = el("div", "", "margin:6px 8px");
     card.id = "sn-spm-card";
     card.className = "spm-ui spm-card";
     card.style.setProperty("--spm-c", ROLE[role].color);
@@ -846,7 +927,11 @@
     }
     lastMode = now;
   };
-  const tick = () => { suppressOldVersions(); watchMode(); ensureToggle(); processForm(); };
+  const tick = () => {
+    suppressOldVersions(); watchMode(); ensureToggle(); processForm();
+    if (isOn()) { beatDock(); beatRefPopup(); idleDock(); }
+    reapRefPopup(!isOn());
+  };
   tick();
   setInterval(tick, 500);
 })();
