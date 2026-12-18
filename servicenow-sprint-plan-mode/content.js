@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.5.0";
+  const VERSION = "2.6.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -34,6 +34,7 @@
     copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
     copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
     requiredFields: ["enhancement", "theme", "product"], // outlined red when empty (never blocks)
+    sideBySide: true,                             // show the other story (original/copy) on the left
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -163,12 +164,13 @@
       d.style.cssText =
         "position:fixed;bottom:8px;left:8px;z-index:2147483647;max-width:440px;" +
         "display:flex;flex-direction:column;gap:6px;font:600 13px Arial,sans-serif";
-      document.body.appendChild(d);
+      document.documentElement.appendChild(d);
       const css = document.createElement("style");
       css.textContent =
         ".sn-spm-missing{outline:3px solid #dc3545 !important;background-color:#f8d7da !important}";
       document.head.appendChild(css);
     }
+    d.style.left = document.getElementById("sn-spm-ref-panel") ? "calc(50vw + 8px)" : "8px";
     return d;
   };
   const dockBox = (id, bg) => {
@@ -255,6 +257,8 @@
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
     document.getElementById("sn-spm-dock")?.remove();
+    removeSplit();
+    document.getElementById("sn-spm-role-bar")?.remove();
     current = null;
     handledKey = null;
   };
@@ -426,6 +430,104 @@
     else { b.style.cssText += ";position:fixed;top:8px;right:8px;z-index:2147483647"; document.body.appendChild(b); }
   };
 
+  // ---- Side-by-side view ---------------------------------------------------
+  // The other story (original or copy) loads in a panel on the left half of the story window,
+  // and each side gets a coloured label. ServiceNow's overlay is widened to make room.
+  const ROLE = {
+    ORIGINAL: { color: "#6f42c1", label: "ORIGINAL" },
+    COPY: { color: "#0d6efd", label: "COPY" }
+  };
+  const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
+  const splitWanted = () => CFG.sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
+  const isRefFrame = () => {
+    try { return !!window.frameElement && window.frameElement.id === "sn-spm-ref-frame"; } catch { return false; }
+  };
+  const quoted = (t) => (t ? ` "${t}"` : "");
+
+  // ServiceNow's story overlay (the dialog holding this frame), if there is one
+  const overlayNodes = () => {
+    try {
+      const fe = window.frameElement;
+      const dlg = fe && fe.closest(".modal-dialog, [role=dialog], .modal-content");
+      return [...new Set([dlg, dlg && dlg.closest(".modal-dialog")].filter(Boolean))];
+    } catch { return []; }
+  };
+  const widenOverlay = () => {
+    for (const node of overlayNodes()) {
+      if (node.dataset.snSpmWidth === undefined) {   // original size, kept on the overlay itself
+        node.dataset.snSpmWidth = node.style.width;
+        node.dataset.snSpmMaxWidth = node.style.maxWidth;
+      }
+      node.style.width = "96vw";
+      node.style.maxWidth = "96vw";
+    }
+  };
+  const restoreOverlay = () => {
+    for (const node of overlayNodes()) {
+      if (node.dataset.snSpmWidth === undefined) continue;
+      node.style.width = node.dataset.snSpmWidth;
+      node.style.maxWidth = node.dataset.snSpmMaxWidth;
+      delete node.dataset.snSpmWidth;
+      delete node.dataset.snSpmMaxWidth;
+    }
+  };
+
+  let splitSavedMargin = null;
+  const removeSplit = () => {
+    document.getElementById("sn-spm-ref-panel")?.remove();
+    if (splitSavedMargin !== null && document.body) {
+      splitSavedMargin ? document.body.style.setProperty("margin-left", splitSavedMargin)
+        : document.body.style.removeProperty("margin-left");
+      splitSavedMargin = null;
+    }
+    restoreOverlay();
+    const d = document.getElementById("sn-spm-dock");
+    if (d) d.style.left = "8px";
+  };
+
+  // role = what THIS form is; other = { role, num, sd, id } shown on the left
+  const showSideBySide = (role, num, sd, other) => {
+    // Label on this form
+    let bar = document.getElementById("sn-spm-role-bar");
+    if (!bar) {
+      bar = el("div");
+      bar.id = "sn-spm-role-bar";
+      document.body.prepend(bar);
+    }
+    bar.replaceChildren();
+    bar.style.cssText = `background:${ROLE[role].color};color:#fff;padding:6px 12px;` +
+      "font:700 14px Arial,sans-serif;display:flex;align-items:center;gap:8px";
+    bar.appendChild(el("span", `${ROLE[role].label} — ${num}${quoted(sd)}`));
+    if (other && other.id) {
+      const want = splitWanted();
+      bar.appendChild(smallButton(want ? `Hide ${ROLE[other.role].label.toLowerCase()}` :
+        `Show ${ROLE[other.role].label.toLowerCase()} side-by-side`, () => {
+        sessionStorage.setItem(KEY_SPLIT, want ? "0" : "1");
+        showSideBySide(role, num, sd, other);
+      }));
+    }
+    if (!other || !other.id || !splitWanted()) { removeSplit(); return; }
+    if (document.getElementById("sn-spm-ref-panel")) return;
+
+    splitSavedMargin = document.body.style.getPropertyValue("margin-left");
+    widenOverlay();
+    document.body.style.setProperty("margin-left", "50vw", "important");
+
+    const panel = el("div", "",
+      "position:fixed;top:0;left:0;bottom:0;width:50vw;z-index:2147483646;display:flex;" +
+      `flex-direction:column;background:#fff;border-right:4px solid ${ROLE[other.role].color}`);
+    panel.id = "sn-spm-ref-panel";
+    panel.appendChild(el("div", `${ROLE[other.role].label} — ${other.num}${quoted(other.sd)}  (reference)`,
+      `background:${ROLE[other.role].color};color:#fff;padding:6px 12px;font:700 14px Arial,sans-serif`));
+    const f = el("iframe", "", "flex:1;border:0;width:100%");
+    f.id = "sn-spm-ref-frame";
+    f.src = `/${CFG.table}.do?sys_id=${encodeURIComponent(other.id)}`;
+    panel.appendChild(f);
+    document.documentElement.appendChild(panel);
+    const d = document.getElementById("sn-spm-dock");
+    if (d) d.style.left = "calc(50vw + 8px)";
+  };
+
   // ---- Workflow ------------------------------------------------------------
   let handledKey = null;   // stops re-running a step on the same page
   let countdown = null;
@@ -435,6 +537,7 @@
     const num = storyNumber();
     if (!num.startsWith("STRY")) return;
     checkRequired();
+    if (isRefFrame()) return;   // the side-by-side reference panel: view only
 
     const wf = getWf();
     const key = `${wf.step}:${num}`;
@@ -443,6 +546,7 @@
 
     // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
+      removeSplit();
       const link = findCopyLink();
       if (!link) { banner(`${num} has no "Copy Story" action, so it can't be rolled over here.`); return; }
       const sd = gf().getValue("short_description") || "";
@@ -457,7 +561,7 @@
           if (!isOn()) return;
           clearInterval(countdown);
           markCopied(num);
-          setWf({ step: "COPY_OPEN", orig: num });
+          setWf({ step: "COPY_OPEN", orig: num, origId: gf().getUniqueValue(), origSd: sd });
           logEvent(`Copy Story clicked on ${num}${sd ? ` "${sd}"` : ""}`);
           banner("wait for ServiceNow to open the copy.");
         }, { capture: true, once: true });
@@ -523,13 +627,16 @@
         upd.addEventListener("click", () => {
           if (!isOn()) return;
           const points = gf().getValue(CFG.pointsField);
-          setWf({ step: "ROLLOVER", orig: wf.orig, copy: num, points });
+          setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
+            copy: num, copyId: gf().getUniqueValue(), copySd: gf().getValue("short_description") || "", points });
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
         }, { capture: true, once: true });
       }
       banner((st ? "" : "set State to Closed/Complete yourself (no such option was found). Then ") +
         `set Points (yellow) to the actual points, then click Update (yellow) to save and close the copy. ` +
         `${wf.orig} will reopen for the sprint change.`);
+      showSideBySide("COPY", num, gf().getValue("short_description") || "",
+        { role: "ORIGINAL", num: wf.orig, sd: wf.origSd, id: wf.origId });
       return;
     }
 
@@ -557,6 +664,8 @@
           resetWf();
         }, { capture: true, once: true });
       }
+      showSideBySide("ORIGINAL", num, gf().getValue("short_description") || "",
+        { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
       banner(`wait: looking up the next sprint for ${num}…`);
       findNextSprint()
         .then((next) => {
