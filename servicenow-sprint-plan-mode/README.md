@@ -10,7 +10,9 @@ A status bar in the top-right of the form shows which step you are on.
 
 **Duplicate-copy safeguards (v2.2):** the script never clicks Copy Story twice for the same story within 12 hours, and if ServiceNow shows the original again instead of the copy, it waits (with a **Reset** button) instead of starting over. Version 2.1 started over in that case, which created copies in a loop.
 
-**Older copies (v2.3):** if an older version is still installed (the original v1.0 extension or v2.0-2.2), v2.3 switches it off, hides its button and shows a red warning. Older versions auto-clicked Copy Story and could loop, so remove them: `chrome://extensions` and the Tampermonkey dashboard should list only one Sprint Plan Mode, version 2.3.0.
+**Older copies (v2.3):** if an older version is still installed (the original v1.0 extension or v2.0-2.2), v2.3 switches it off, hides its button and shows a red warning. Older versions auto-clicked Copy Story and could loop, so remove them: `chrome://extensions` and the Tampermonkey dashboard should list only one Sprint Plan Mode, version 2.3.1 or later.
+
+**Settings that survive a storage wipe (v2.3.1):** the on/off setting and the "already copied" record are also kept in cookies, so the mode stays on and duplicates stay blocked even if ServiceNow clears localStorage when a story opens. The console (F12) logs every change to the on/off setting and what caused it.
 
 ## Install
 
