@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.1.0
+// @version      2.3.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -23,7 +23,7 @@
  * only type text into the Sprint box (which ServiceNow ignores on save).
  *
  * Flow (per story, while Sprint Plan Mode is ON):
- *   A. Open a STRY story          -> 3s countdown (Cancel-able), then clicks "Copy Story"
+ *   A. Open a STRY story          -> "Copy Story" highlighted; YOU click it (no auto-click by default)
  *   B. Copy opens                 -> State = Closed/Complete (green), Points + Update (yellow)
  *      You click Update           -> copy's points are remembered
  *   C. Original story reappears   -> Sprint = next sprint (green), Points = copy's (yellow), Update (yellow)
@@ -35,8 +35,10 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  if (W.__snSprintPlanLoaded) return;   // extension + userscript both installed: run once
-  W.__snSprintPlanLoaded = true;
+  const VERSION = "2.3.0";
+  const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
+  if (prior === VERSION) return;          // same version twice (extension + userscript): run once
+  W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
 
   // ---- Settings you may need to tweak --------------------------------------
   const CFG = {
@@ -45,16 +47,49 @@
     closedStateLabels: ["closed", "complete", "closed complete"], // first match wins
     pointsField: "story_points",
     sprintField: "sprint",
-    copyDelayMs: 3000,                            // countdown before auto-clicking Copy Story
+    autoClickCopy: false,                         // true = click Copy Story for you after a countdown
+    copyDelayMs: 3000,                            // countdown length when autoClickCopy is true
+    copyGuardMs: 12 * 60 * 60 * 1000,             // never copy the same story twice within 12 h
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
-  const KEY_MODE = "sn_spm_mode";
+  const KEY_MODE = "sn_spm_on";
+  // On/off flags of older versions (v1.0 Claude-chat extension; v2.0-2.2). Older versions
+  // auto-clicked Copy Story and could loop; we keep their flags OFF so they stay idle.
+  const OLD_MODE_KEYS = ["sn_vtb_sprint_plan_mode", "sn_spm_mode"];
+  const OLD_BUTTON_IDS = ["sn-sprint-plan-toggle", "sn-spm-toggle"];
   const KEY_WF = "sn_spm_workflow";
+  const KEY_COPIED = "sn_spm_copied";        // { STRY…: timestamp } stories copied recently, all tabs
+  const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
   const log = (...a) => console.info(TAG, ...a);
 
-  log("loaded in", window === window.top ? "TOP frame" : "iframe", location.pathname);
+  log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
+
+  // ---- Older copies: switch them off and warn -------------------------------
+  let oldFound = prior && prior !== VERSION ? `older v2 script (${prior === true ? "v2.0-2.2" : prior})` : "";
+  const suppressOldVersions = () => {
+    for (const k of OLD_MODE_KEYS) if (localStorage.getItem(k) !== "false") localStorage.setItem(k, "false");
+    for (const id of OLD_BUTTON_IDS) {
+      const b = document.getElementById(id);
+      if (b && b.style.display !== "none") {
+        b.style.setProperty("display", "none", "important");
+        oldFound = oldFound || (id === "sn-sprint-plan-toggle" ? "original v1.0 extension" : "older v2 script");
+      }
+    }
+    if (!oldFound || !document.body || document.getElementById("sn-spm-warn")) return;
+    console.warn(TAG, "Found and switched off:", oldFound);
+    const w = document.createElement("div");
+    w.id = "sn-spm-warn";
+    w.style.cssText =
+      "position:fixed;bottom:70px;right:24px;z-index:2147483647;max-width:360px;background:#b00020;" +
+      "color:#fff;padding:10px 14px;border-radius:6px;font:600 13px Arial,sans-serif;" +
+      "box-shadow:0 4px 12px rgba(0,0,0,.3)";
+    w.textContent = `⚠ Another Sprint Plan Mode is installed (${oldFound}). It has been switched off, ` +
+      "but please remove it: chrome://extensions and the Tampermonkey dashboard should list only v" + VERSION + ".";
+    document.body.appendChild(w);
+  };
+  suppressOldVersions();
 
   // ---- State ---------------------------------------------------------------
   const isOn = () => localStorage.getItem(KEY_MODE) === "true";
@@ -69,6 +104,22 @@
   };
   const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
   const resetWf = () => setWf({ step: "IDLE" });
+
+  // Stories already copied (guards against duplicate copies, even across reloads and tabs)
+  const getCopied = () => {
+    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
+  };
+  const markCopied = (num) => {
+    const c = getCopied();
+    const now = Date.now();
+    for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
+    c[num] = now;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
+  };
+  const copiedAt = (num) => {
+    const t = getCopied()[num];
+    return t && Date.now() - t < CFG.copyGuardMs ? t : 0;
+  };
 
   // ---- UI helpers ----------------------------------------------------------
   const PALETTE = {
@@ -110,10 +161,10 @@
   // Floating toggle: top frame only
   const ensureToggle = () => {
     if (window !== window.top || !document.body) return;
-    let btn = document.getElementById("sn-spm-toggle");
+    let btn = document.getElementById("sn-spm-toggle-v2");
     if (!btn) {
       btn = document.createElement("button");
-      btn.id = "sn-spm-toggle";
+      btn.id = "sn-spm-toggle-v2";
       btn.type = "button";
       btn.style.cssText =
         "position:fixed;bottom:20px;right:24px;z-index:2147483647;padding:10px 16px;" +
@@ -227,11 +278,39 @@
     if (handledKey === key) return;
     handledKey = key;
 
-    // A: open story -> countdown -> Copy Story
+    // A: original story open -> wait for Copy Story to be clicked
     if (wf.step === "IDLE") {
       const link = findCopyLink();
       if (!link) { banner(`No "Copy Story" link found on ${num}.`); return; }
-      highlight(link, "yellow");
+
+      // Whoever clicks Copy Story (you, or the optional auto-click), this records it
+      const arm = () => {
+        highlight(link, "yellow");
+        link.addEventListener("click", () => {
+          clearInterval(countdown);
+          markCopied(num);
+          setWf({ step: "COPY_OPEN", orig: num });
+          banner(`Copying ${num}…`);
+        }, { capture: true, once: true });
+      };
+
+      const prev = copiedAt(num);
+      if (prev) {
+        banner(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Not copying again.`, {
+          label: "Copy again",
+          onClick: () => { arm(); banner(`Click Copy Story to copy ${num} again.`); }
+        });
+        return;
+      }
+
+      arm();
+      if (!CFG.autoClickCopy) { banner(`${num}: click Copy Story to start.`); return; }
+
+      const last = Number(localStorage.getItem(KEY_LAST_AUTO)) || 0;
+      if (Date.now() - last < 60 * 1000) {
+        banner(`${num}: auto-copy paused (max one per minute). Click Copy Story yourself.`);
+        return;
+      }
       let left = Math.ceil(CFG.copyDelayMs / 1000);
       const cancel = { label: "Skip this story", onClick: () => { clearInterval(countdown); banner(`Skipped ${num}.`); } };
       banner(`Copying ${num} in ${left}s…`, cancel);
@@ -239,8 +318,7 @@
         left -= 1;
         if (left > 0) return banner(`Copying ${num} in ${left}s…`, cancel);
         clearInterval(countdown);
-        setWf({ step: "COPY_OPEN", orig: num });
-        banner(`Copying ${num}…`);
+        localStorage.setItem(KEY_LAST_AUTO, String(Date.now()));
         link.click();
       }, 1000);
       return;
@@ -248,8 +326,13 @@
 
     // B: the copy is open
     if (wf.step === "COPY_OPEN") {
-      if (num === wf.orig) {        // copy didn't happen (or we came back): start over
-        resetWf(); handledKey = null; return;
+      if (num === wf.orig) {
+        // ServiceNow showed the original again instead of the copy. Never start over by
+        // ourselves (that re-copied in a loop in v2.1); wait for the copy or a manual reset.
+        banner(`Waiting for the copy of ${num} to open. Open it from the board, or reset.`, {
+          label: "Reset", onClick: () => { resetWf(); handledKey = null; clearBanner(); }
+        });
+        return;
       }
       const stateLabel = setClosedState();
       const pts = gf().getControl(CFG.pointsField);
@@ -300,7 +383,7 @@
     }
   };
 
-  const tick = () => { ensureToggle(); processForm(); };
+  const tick = () => { suppressOldVersions(); ensureToggle(); processForm(); };
   tick();
   setInterval(tick, 500);
 })();
