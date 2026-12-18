@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.1.0
+// @version      3.2.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.1.0";
+  const VERSION = "3.2.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -395,7 +395,7 @@
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
     document.getElementById("sn-spm-solo-popup")?.remove();
-    removeCardTools();
+    // board badges and icons stay (they work with the mode off); only ⇥ is switched off
     H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
     reapRefPopup(true);
@@ -1202,6 +1202,7 @@
   };
 
   const startRollover = (num, leaf) => {
+    if (!isOn()) return;   // ⇥ is disabled while Sprint Plan Mode is off
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
     sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
@@ -1269,7 +1270,17 @@
       const pill = tools.querySelector(".spm-pts");
       if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
       const go = tools.querySelector(".spm-roll");
-      if (go) go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
+      if (go) {
+        go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
+        const on = isOn();
+        if (go.disabled === on) {   // state changed: enable/disable
+          go.disabled = !on;
+          go.style.opacity = on ? "1" : ".35";
+          go.style.cursor = on ? "pointer" : "not-allowed";
+          go.title = on ? "Copy to next sprint: opens this card and starts the rollover side by side"
+            : "Copy to next sprint: turn on Sprint Plan Mode to use";
+        }
+      }
     }
   };
   const removeCardTools = () => document.querySelectorAll(".spm-card-tools").forEach((n) => n.remove());
@@ -1491,7 +1502,8 @@
   };
   const tick = () => {
     suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
-    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); boardCards(); }
+    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); }
+    boardCards();   // points badges and missing-field icons are always shown; ⇥ only works when ON
     reapRefPopup(!isOn());
   };
   tick();
