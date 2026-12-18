@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.0.1";
+  const VERSION = "3.0.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1176,17 +1176,15 @@
     input.select();
   };
 
-  const startRollover = (num, card, leaf) => {
+  const startRollover = (num, leaf) => {
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
     sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
     logEvent(`Copy to next sprint clicked on ${num} (board)`);
-    // open the card the way a click on it would: on its title if there is one, else the card
-    const title = [...card.querySelectorAll("*")].find((n) => n.childElementCount === 0 &&
-      n.textContent.trim().length > 3 && !NUM_RE.test(n.textContent.trim()) && !n.closest(".spm-card-tools")) || leaf;
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      title.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-    }
+    // Open the story's form: click its STRY number link, exactly as a person would. (Clicking the
+    // card's title opens the board's quick view instead, which has no Copy Story.)
+    const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
+    link.click();
   };
 
   const boardCards = () => {
@@ -1217,7 +1215,7 @@
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
-        const go = smallButton("⇥", () => startRollover(num, card, leaf), document);
+        const go = smallButton("⇥", () => startRollover(num, leaf), document);
         go.className = "spm-btn spm-roll";
         go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
         go.style.cssText = `padding:0 6px;font-size:13px;line-height:18px;color:${C.navy};background:#e8f0f7;border-color:#c9d6e2`;
@@ -1236,7 +1234,7 @@
   const takeAutoCopy = (num) => {
     try {
       const a = JSON.parse(sessionStorage.getItem(KEY_AUTOCOPY) || "null");
-      if (!a || a.num !== num || Date.now() - a.ts > 60000) return false;
+      if (!a || a.num !== num || Date.now() - a.ts > 20000) return false;   // only right after the ⇥ click
       sessionStorage.removeItem(KEY_AUTOCOPY);   // one copy per click, never again
       return true;
     } catch { return false; }
