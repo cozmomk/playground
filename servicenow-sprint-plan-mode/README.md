@@ -1,6 +1,10 @@
 # ServiceNow Sprint Plan Mode
 
-Helps with sprint-planning rollover on ServiceNow Visual Task Boards:
+Helps with sprint-planning rollover on ServiceNow Visual Task Boards.
+
+**On the board (while the mode is on):** every story card gets a small **points badge** next to its number (`– pts` when empty). **Double-click** it to edit; **Enter** saves straight to the story, **Esc** cancels. The **⇥** icon next to it (**Copy to next sprint**) opens that card and starts Copy Story, which lands you in the side-by-side view below. ⇥ is not shown on Complete, Closed or Cancelled stories, which also covers the copies. It honours the 12-hour copy guard (asks before copying a story again) and copies once per click. Cards are found by their STRY number, so this works with the board's own layout; `boardCards: false` turns it off.
+
+Rolling a story over:
 
 1. Open a `STRY…` story → a yellow **Copy Story** button appears in the top bar, next to **Update** (the real one is in a menu). Click it. (Auto-clicking is off by default; see `autoClickCopy`.)
 2. On the copy → State is set to Closed/Complete (green); Points and **Update** are highlighted yellow. Fix the points and click Update.
@@ -77,6 +81,8 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `condensedFields` | Scrum view's main fields | Fields kept visible in the condensed view |
 | `moveUnderDescription` | `work_notes`, `enhancement` | Fields brought up under Description in the condensed view |
 | `enhancementTable` | `rm_enhancement` | Table read for the Enhancement's short description |
+| `boardCards` | `true` | Points badge and ⇥ Copy to next sprint on board cards |
+| `noRolloverStates` | `/complete\|closed\|cancel/i` | States where ⇥ is hidden |
 | `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
 | `notesField` | `work_notes` | Field used for the copy's notes on progress |
 | `requiredFields` | `enhancement`, `theme`, `product`, `project` | Fields to flag when empty (never blocks) |

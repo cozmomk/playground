@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      2.9.2
+// @version      3.0.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "2.9.2";
+  const VERSION = "3.0.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -59,6 +59,8 @@
       "work_notes", "enhancement"],
     moveUnderDescription: ["work_notes", "enhancement"],   // brought up right under Description
     enhancementTable: "rm_enhancement",           // its short description is shown under Enhancement
+    boardCards: true,                             // points badge + "Copy to next sprint" on board cards
+    noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     workflowTtlMs: 30 * 60 * 1000                 // forget a half-finished flow after 30 min
   };
 
@@ -371,7 +373,9 @@
     if (storyAlive) return;
     d?.querySelectorAll(".spm-warn").forEach((n) => n.remove());   // notes from closed stories
     if (d && d.dataset.owner === "top" && getLog().length === renderedLogLen) return;
-    current = { text: "open a story on the board, then click Copy Story in its top bar to roll it over." };
+    current = { text: CFG.boardCards
+      ? "click ⇥ on a card to copy it to the next sprint (double-click a card's points to edit them), or open a story and click Copy Story."
+      : "open a story on the board, then click Copy Story in its top bar to roll it over." };
     renderBanner();
   };
 
@@ -385,6 +389,7 @@
     document.querySelectorAll(".sn-spm-missing").forEach((n) => n.classList.remove("sn-spm-missing"));
     document.getElementById("sn-spm-copy-btn")?.remove();
     document.getElementById("sn-spm-solo-popup")?.remove();
+    removeCardTools();
     H().getElementById("sn-spm-dock")?.remove();
     removeSplit();
     reapRefPopup(true);
@@ -1098,6 +1103,156 @@
     }
   };
 
+  // ---- Board cards: points badge + "Copy to next sprint" ----------------------
+  // Runs in the board frame. Cards are found by their STRY number text, so it doesn't depend on
+  // the board's markup. Points: double-click to edit, Enter saves to the story, Esc cancels.
+  // The ⇥ icon opens the card and starts Copy Story there (not shown on Complete/Closed/Cancelled).
+  const KEY_AUTOCOPY = "sn_spm_autocopy";   // { num, ts }: copy this story when its form opens
+  const cardInfo = {};                       // number -> { id, points, state, stateLabel }
+  let cardFetchAt = 0, cardFetching = false;
+  const NUM_RE = /^STRY\d{5,}$/;
+
+  const findCards = () => {
+    const out = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const num = t.nodeValue.trim();
+      if (!NUM_RE.test(num)) continue;
+      const leaf = t.parentElement;
+      if (!leaf || leaf.closest(".spm-ui, .modal, #sn-spm-solo-popup")) continue;
+      // the card: nearest ancestor that looks like one, else the first box of card size
+      let card = leaf.closest('[class*="card"]:not([class*="cards"]), li, [draggable="true"]');
+      if (!card) {
+        for (let n = leaf.parentElement; n && n !== document.body; n = n.parentElement) {
+          const r = n.getBoundingClientRect();
+          if (r.width >= 150 && r.height >= 40) { card = n; break; }
+        }
+      }
+      if (card) out.push({ num, leaf, card });
+    }
+    return out;
+  };
+
+  const fetchCardInfo = (nums) => {
+    if (cardFetching || !nums.length) return;
+    cardFetching = true;
+    cardFetchAt = Date.now();
+    const q = encodeURIComponent(`numberIN${nums.join(",")}`);
+    api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state` +
+      `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${nums.length}`)
+      .then((rows) => {
+        for (const r of rows || []) {
+          const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
+          const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
+          cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state") };
+        }
+      })
+      .catch((err) => log("card lookup failed", err.message))
+      .finally(() => { cardFetching = false; });
+  };
+
+  const fmtPts = (p) => (p === "" || p == null ? "– pts" : `${String(p).replace(/\.0+$/, "")} pts`);
+  const stopCardEvents = (node) => {
+    for (const ev of ["click", "dblclick", "mousedown", "mouseup", "pointerdown", "dragstart"]) {
+      node.addEventListener(ev, (e) => e.stopPropagation());
+    }
+  };
+
+  const editPoints = (num, pill) => {
+    const info = cardInfo[num];
+    if (!info) return;
+    const input = mk(document, "input", "", "width:52px;font:12px inherit;padding:0 4px;border:1px solid #278efc;border-radius:3px");
+    input.type = "number"; input.step = "any"; input.min = "0";
+    input.value = info.points;
+    stopCardEvents(input);
+    let finished = false;
+    const done = (save) => {
+      if (finished) return;   // Enter, then the blur caused by removing the input
+      finished = true;
+      input.replaceWith(pill);
+      const val = input.value.trim();
+      if (!save || val === String(info.points)) return;
+      pill.textContent = "saving…";
+      apiPatch(info.id, { [CFG.pointsField]: val })
+        .then(() => {
+          logEvent(`${num} points changed from ${info.points || "(empty)"} to ${val || "(empty)"} on the board`);
+          info.points = val;
+          pill.textContent = fmtPts(val);
+        })
+        .catch((err) => { pill.textContent = fmtPts(info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
+    };
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation();
+      if (e.key === "Enter") done(true);
+      if (e.key === "Escape") done(false);
+    });
+    input.addEventListener("blur", () => done(true));
+    pill.replaceWith(input);
+    input.focus();
+    input.select();
+  };
+
+  const startRollover = (num, card, leaf) => {
+    const prev = copiedAt(num);
+    if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
+    sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
+    logEvent(`Copy to next sprint clicked on ${num} (board)`);
+    // open the card the way a click on it would: on its title if there is one, else the card
+    const title = [...card.querySelectorAll("*")].find((n) => n.childElementCount === 0 &&
+      n.textContent.trim().length > 3 && !NUM_RE.test(n.textContent.trim()) && !n.closest(".spm-card-tools")) || leaf;
+    for (const type of ["mousedown", "mouseup", "click"]) {
+      title.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+    }
+  };
+
+  const boardCards = () => {
+    if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
+    ensureStyles();
+    const cards = findCards();
+    const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
+    if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)].slice(0, 200));
+    else if (Date.now() - cardFetchAt > 60000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))].slice(0, 200));
+    for (const { num, leaf, card } of cards) {
+      const info = cardInfo[num];
+      if (!info) continue;
+      let tools = card.querySelector(".spm-card-tools");
+      if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
+        tools?.remove();
+        tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:4px;margin-right:6px;vertical-align:middle");
+        tools.className = "spm-ui spm-card-tools";
+        tools.dataset.num = num;
+        tools.dataset.inst = INSTANCE;
+        stopCardEvents(tools);
+        const pill = mk(document, "span", "", "border:1px solid #b6bec5;border-radius:10px;padding:0 7px;font-size:12px;" +
+          `color:${C.text};background:#fff;cursor:text;white-space:nowrap`);
+        pill.className = "spm-pts";
+        pill.title = "Story points: double-click to edit";
+        pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
+        const go = smallButton("⇥", () => startRollover(num, card, leaf), document);
+        go.className = "spm-btn spm-roll";
+        go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
+        go.style.cssText = `padding:0 6px;font-size:13px;line-height:18px;color:${C.navy};background:#e8f0f7;border-color:#c9d6e2`;
+        tools.append(pill, go);
+        leaf.before(tools);
+      }
+      const pill = tools.querySelector(".spm-pts");
+      if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
+      const go = tools.querySelector(".spm-roll");
+      if (go) go.style.display = CFG.noRolloverStates.test(info.stateLabel || "") ? "none" : "";
+    }
+  };
+  const removeCardTools = () => document.querySelectorAll(".spm-card-tools").forEach((n) => n.remove());
+
+  // In the story form: was this story sent here by the board's "Copy to next sprint"?
+  const takeAutoCopy = (num) => {
+    try {
+      const a = JSON.parse(sessionStorage.getItem(KEY_AUTOCOPY) || "null");
+      if (!a || a.num !== num || Date.now() - a.ts > 60000) return false;
+      sessionStorage.removeItem(KEY_AUTOCOPY);   // one copy per click, never again
+      return true;
+    } catch { return false; }
+  };
+
   // ---- Workflow ------------------------------------------------------------
   let handledKey = null;   // stops re-running a step on the same page
   let countdown = null;
@@ -1144,6 +1299,13 @@
         arm();
         link.click();
       });
+
+      if (takeAutoCopy(num)) {   // came from the board's "Copy to next sprint"
+        arm();
+        banner(`copying ${num}…`);
+        link.click();
+        return;
+      }
 
       const prev = copiedAt(num);
       if (prev) {
@@ -1298,7 +1460,7 @@
   };
   const tick = () => {
     suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
-    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); }
+    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); boardCards(); }
     reapRefPopup(!isOn());
   };
   tick();
