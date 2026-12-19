@@ -22,10 +22,24 @@ module.exports = async (check) => {
     check("⇥ hidden while the mode is off", !c1.roll && !c2.roll);
     check("Enhancement subheader directly under the card title", c1.sub === "Reliance reconciliation" && c1.subAfterTitle, c1);
     check("no subheader without an Enhancement", c2.sub === null, c2);
+    const lines = await b.evaluate(() => { const c = (n) => document.getElementById(n + "_id");
+      const e = c("STRY0000001").querySelector(".spm-enh-sub"), p = c("STRY0000001").querySelector(".spm-proj-sub");
+      return { enhTip: e?.title, proj: p?.textContent, projAfterEnh: p?.previousElementSibling === e, projOnOthers: !!c("STRY0000002").querySelector(".spm-proj-sub") }; });
+    check("Enhancement tooltip has no 'Enhancement' prefix", lines.enhTip === "ENHC0001001: Reliance reconciliation", lines.enhTip);
+    check("Project name under the Enhancement, only on the card with a project", lines.proj === "Kahua Project Delivery" && lines.projAfterEnh && !lines.projOnOthers, lines);
 
     await h.turnOn();
     await h.wait(800);
     check("⇥ shown with the mode on, but not on the Complete story", (await card("STRY0000001")).roll && !(await card("STRY0000003")).roll);
+    const corner = async (hover) => {
+      if (hover) await b.hover("[id='STRY0000001_id']"); else await h.page.mouse.move(1500, 880);
+      await h.wait(300);
+      return b.evaluate(() => { const c = document.getElementById("STRY0000001_id"), g = c.querySelector(":scope > .spm-roll");
+        const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
+        return { topRight: gr.top - cr.top < 12 && cr.right - gr.right < 12, opacity: getComputedStyle(g).opacity, inFooter: !!c.querySelector(".spm-card-tools .spm-roll") }; }); };
+    const away = await corner(false), over = await corner(true);
+    check("⇥ sits in the card's top-right corner, not in the footer", over.topRight && !over.inFooter, over);
+    check("⇥ appears only while hovering the card", away.opacity === "0" && Number(over.opacity) > 0.5, { away: away.opacity, over: over.opacity });
 
     await b.dblclick("[id='STRY0000002_id'] .spm-pts");
     await b.fill("[id='STRY0000002_id'] input", "4");

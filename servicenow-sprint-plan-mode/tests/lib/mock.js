@@ -19,10 +19,11 @@ const SPRINTS = {
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
+const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Kahua Project Delivery" } };
 
 function seedDb() {
   return {
-    STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "", enhancement: "E1", lane: "A" },
+    STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "PR1", enhancement: "E1", lane: "A" },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
     STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B" },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
@@ -33,7 +34,8 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const STATES = [["1", "Draft"], ["2", "Work in progress"], ["3", "Complete"]];
 const displayOf = (field, v) => field === "sprint" ? (SPRINTS[v] || {}).short_description || ""
   : field === "theme" ? THEMES[v] || "" : field === "product" ? PRODUCTS[v] || ""
-  : field === "enhancement" ? (ENHANCEMENTS[v] || {}).number || "" : "";
+  : field === "enhancement" ? (ENHANCEMENTS[v] || {}).number || ""
+  : field === "project" ? (PROJECTS[v] || {}).number || "" : "";
 
 // ---- story form ---------------------------------------------------------------------
 function storyPage(num, r, opts = {}) {
@@ -159,7 +161,8 @@ function attach(page, db, log) {
   const row = (n, r) => ({
     sys_id: allField(`${n}_id`), number: allField(n), story_points: allField(r.pts),
     state: allField(r.state, (STATES.find(([v]) => v === r.state) || [])[1]),
-    theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project),
+    theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
+    "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""),
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || "")
   });

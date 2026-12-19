@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.8.0
+// @version      3.9.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.8.0";
+  const VERSION = "3.9.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -189,6 +189,7 @@
     { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
     { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
@@ -232,7 +233,9 @@
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
       .spm-ui{font-family:${FONT};font-size:13px;color:${C.text};line-height:1.35;box-sizing:border-box}
       .spm-ui *{box-sizing:border-box}
-      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-enh-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
+      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-card-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
+      li.vtb-card.spm-pos{position:relative}li.vtb-card > .spm-roll{opacity:0;transition:opacity .12s}
+      li.vtb-card:hover > .spm-roll,li.vtb-card:focus-within > .spm-roll{opacity:.9}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
         box-shadow:0 1px 3px rgba(3,45,66,.12)}
       .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
@@ -1295,7 +1298,7 @@
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description,project,project.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           for (const r of rows || []) {
@@ -1303,7 +1306,8 @@
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
               empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
-              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description") };
+              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
+              project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : "") };
           }
         });
     }), Promise.resolve())
@@ -1453,14 +1457,9 @@
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
-        const go = smallButton("⇥", () => startRollover(num, leaf), document);
-        go.className = "spm-btn spm-roll";
-        go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
-        go.style.cssText = "padding:0 .45em;font-size:.9em;line-height:1.35;color:inherit;background:transparent;" +
-          "border:1px solid currentColor;border-radius:.25em;opacity:.8;cursor:pointer";
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
         miss.className = "spm-miss";
-        tools.append(miss, pill, go);
+        tools.append(miss, pill);
         leaf.before(tools);
       }
       // Missing-field icons (fields marked "not needed" for this story are left out)
@@ -1485,7 +1484,7 @@
         pill.style.display = settings().points ? "" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
-      const go = tools.querySelector(".spm-roll");
+      const go = rolloverButton(card, num, leaf);
       if (go) {   // only while the mode is on, and not on finished stories
         const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "");
         go.style.display = show ? "" : "none";
@@ -1549,6 +1548,25 @@
     }
   };
 
+  // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
+  // focused (the stylesheet fades it in); hidden entirely while the mode is off
+  const rolloverButton = (card, num, leaf) => {
+    let go = card.querySelector(":scope > .spm-roll");
+    if (go && go.dataset.inst === INSTANCE) return go;
+    go?.remove();
+    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+    go = smallButton("⇥", () => startRollover(num, leaf), document);
+    go.className = "spm-ui spm-btn spm-roll";
+    go.dataset.inst = INSTANCE;
+    go.title = "Copy to next sprint: opens this story and starts the rollover side by side";
+    go.setAttribute("aria-label", `Copy ${num} to next sprint`);
+    go.style.cssText = "position:absolute;top:.4em;right:.4em;z-index:2;padding:0 .45em;font-size:.9em;line-height:1.35;" +
+      "color:inherit;background:inherit;border:1px solid currentColor;border-radius:.25em;cursor:pointer";
+    stopCardEvents(go);
+    card.appendChild(go);
+    return go;
+  };
+
   // The card's title block. Never guessed: if it can't be found, no subheader is shown.
   //  1) the smallest element whose whole text is the card's title (its aria-label), widened to
   //     the outermost element holding only that title;
@@ -1575,28 +1593,34 @@
     }
     return null;
   };
-  // Enhancement short description as a subheader under the card title, in the STRY number's colour
-  const enhancementSubheader = (card, numberLeaf, info) => {
-    const existing = card.querySelector(".spm-enh-sub");
-    const text = settings().enhTitle ? (info.enhancementText || "").trim() : "";
-    if (!text) { existing?.remove(); return; }
-    const title = cardTitleBlock(card);
-    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement subheader skipped");
-    if (!title) return;
-    let sub = existing;
-    if (!sub || sub.previousElementSibling !== title) {
-      sub?.remove();
-      sub = mk(document, "div");
-      sub.className = "spm-ui spm-enh-sub";
-      title.after(sub);
+  // Subheaders under the card title, in the STRY number's colour: the Enhancement's short
+  // description, then the Project's name, each only when the story has one
+  const subLine = (card, cls, after, text, tip, color) => {
+    let el = card.querySelector(`.${cls}`);
+    if (!text) { el?.remove(); return after; }
+    if (!el || el.previousElementSibling !== after) {
+      el?.remove();
+      el = mk(document, "div");
+      el.className = `spm-ui spm-card-sub ${cls}`;
+      after.after(el);
     }
-    const color = getComputedStyle(numberLeaf).color;
     const css = `color:${color};font-size:.85em;font-weight:400;line-height:1.3;margin-top:.15em;` +
       "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    if (sub.dataset.css !== css) { sub.style.cssText = css; sub.dataset.css = css; }
-    if (sub.textContent !== text) sub.textContent = text;
-    const tip = `Enhancement ${info.enhancement || ""}: ${text}`.replace("  ", " ");
-    if (sub.title !== tip) sub.title = tip;
+    if (el.dataset.css !== css) { el.style.cssText = css; el.dataset.css = css; }
+    if (el.textContent !== text) el.textContent = text;
+    if (el.title !== tip) el.title = tip;
+    return el;
+  };
+  const enhancementSubheader = (card, numberLeaf, info) => {
+    const enh = settings().enhTitle ? (info.enhancementText || "").trim() : "";
+    const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+    if (!enh && !proj) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
+    const title = cardTitleBlock(card);
+    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement and Project lines skipped");
+    if (!title) return;
+    const color = getComputedStyle(numberLeaf).color;
+    const after = subLine(card, "spm-enh-sub", title, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
+    subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `${info.project}: ${proj}` : proj, color);
   };
   // ---- Board totals --------------------------------------------------------------
   // Visual Task Board markup (captured from the live board):
@@ -1737,7 +1761,8 @@
   };
 
   const removeCardTools = () => {
-    document.querySelectorAll(".spm-card-tools, .spm-enh-sub").forEach((n) => n.remove());
+    document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
+    document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));
     restoreCss(document);
   };
 

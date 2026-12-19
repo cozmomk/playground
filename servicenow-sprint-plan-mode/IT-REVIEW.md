@@ -1,6 +1,6 @@
 # IT review: ServiceNow Sprint Plan Mode
 
-**What this is:** a review written from the perspective of an IT staff member (ServiceNow platform and security) who is asked to approve this tool for a team. It's a preparation exercise, **not an approval**. Facts about the code were checked against **v3.7.2** (`content.js`, line numbers given). Anything not verified against the code is marked **[unverified]** or **[inferred]**.
+**What this is:** a review written from the perspective of an IT staff member (ServiceNow platform and security) who is asked to approve this tool for a team. It's a preparation exercise, **not an approval**. Facts about the code were first checked against **v3.7.2** (`content.js`, line numbers given). **Update for v3.8.0 and v3.9.0:** the four code findings (F3, F5, F7, F10) have been addressed; the [findings table](#5-findings-to-address) shows the status of each, and sections 2 and 4 are updated where they changed. The process findings (F1, F2, F4, F6, F8, F9) still need decisions. Anything not verified against the code is marked **[unverified]** or **[inferred]**.
 
 **Reviewer persona:** "I look after our ServiceNow instances and browser standards. My default answer to 'can my team install a script from GitHub that runs inside ServiceNow?' is **no**. Convince me."
 
@@ -50,7 +50,7 @@ None of these is specific to this script. The question is whether this script, a
 | HTML injection? | No `innerHTML`, `outerHTML` or `insertAdjacentHTML`. Text is set with `textContent`. | |
 | Credentials? | None stored or transmitted. It reads the page's `g_ck` session token and sends it only back to the same instance as `X-UserToken`, as ServiceNow's own pages do (lines 545, 1004). | |
 | Where does it run? | `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, **every instance on those domains**, not just ours; in all frames; inside the page (`@grant none`, `"world": "MAIN"`). | userscript header; `manifest.json` |
-| What does it store? | `sn_spm_*` keys in local and session storage (settings, copy guard, "not needed" marks, current step, and this tab's history, including story numbers, short descriptions and the first 90 characters of work notes). Two cookies (`sn_spm_on`, `sn_spm_copied` with story numbers), sent to the instance with normal requests. | lines 103, 151, 158; storage keys |
+| What does it store? | `sn_spm_*` keys in local and session storage (settings, copy guard, "not needed" marks, current step, and this tab's history). Since v3.8.0 the history holds story numbers and actions only; the current step briefly holds two short descriptions for the popup labels and clears with the tab. One cookie (`sn_spm_on`, `1` or `0`); the old `sn_spm_copied` cookie is deleted on load. | v3.9.0 lines 144–165; storage keys |
 | Load on the instance? | Every frame checks the page every 500 ms (line 1920). On the board, one Table API query for the visible cards every 20 seconds, in batches of 150 (line 1391). | |
 | Secrets or instance names in the repo? | None found in this folder. | text search of the folder |
 | Who can change it? | Anyone with push access to the public GitHub repository `cozmomk/playground`. The userscript auto-updates from its `main` branch. | `@updateURL` / `@downloadURL` |
@@ -58,7 +58,7 @@ None of these is specific to this script. The question is whether this script, a
 **Not verified by me:**
 
 - **Behaviour on our instances:** all of the above is from reading the code; I haven't run it on our instances. **[unverified]**
-- **The mock-based tests:** the README says the code was tested against mock pages, but those tests aren't in the repository, so I can't re-run them. **[unverified]**
+- **The mock-based tests:** at v3.7.2 these weren't in the repository. Since v3.8.0 they are, in `tests/` (Playwright, headless Chromium, mock pages, no real instance). I haven't run them myself yet. **[unverified by me]**
 
 ---
 
@@ -95,10 +95,10 @@ The README and pull requests say this code was written with an AI coding assista
 | R1 | Malicious or broken update via auto-update from a public repository | Low–Medium | High | **High** | None: auto-update is on by default |
 | R2 | Bug creates or changes records unintentionally (as in the v2.1 copy loop) | Medium | Medium | **High** | No auto-click by default, copy guard, one copy per click, older versions switched off, changes unsaved until the user saves |
 | R3 | Runs on every `*.service-now.com` instance, not only ours | Medium | Low–Medium | **Medium** | Does nothing unless it finds a story form or a board; no external calls |
-| R4 | No independent code review; tests not reproducible | High | Medium | **Medium–High** | README documents behaviour; pull requests describe each change |
-| R5 | Breaks on a ServiceNow upgrade | Medium–High | Low | **Medium** | Fails soft; each feature can be switched off in ⚙ |
-| R6 | Audit trail can't distinguish script-assisted changes | High | Low | **Medium** | Status-box history in the browser tab only (not server-side) |
-| R7 | Story text kept in browser storage and cookies | Medium | Low | **Low** | Session storage clears with the tab; cookies are same-instance |
+| R4 | No independent code review; tests not reproducible | High | Medium | **Medium–High** | README documents behaviour; pull requests describe each change. **Since v3.8.0:** a re-runnable test suite in `tests/` (F3); independent review still missing |
+| R5 | Breaks on a ServiceNow upgrade | Medium–High | Low | **Medium** | Fails soft; each feature can be switched off in ⚙. **Since v3.8.0:** a console warning names what's missing (F10) |
+| R6 | Audit trail can't distinguish script-assisted changes | High | Low | **Medium** | **Since v3.8.0:** a `[Sprint Plan Mode vX]` line in the Work notes of the copy and the original, on by default; the user can switch it off or delete the line (F5) |
+| R7 | Story text kept in browser storage and cookies | Low | Low | **Low** | **Since v3.8.0:** no story text in the history or cookies; two short descriptions in session storage during a rollover only (F7) |
 | R8 | Data shared with an AI tool during development | Already happened | Depends on policy | **Check with policy** | None |
 | R9 | Userscript manager extension trust | Low | Medium | **Medium** | None (user's choice of manager) |
 | R10 | Extra load from polling and API calls | Low | Low | **Low** | One batched query per 20 s per open board |
@@ -109,18 +109,18 @@ The README and pull requests say this code was written with an AI coding assista
 
 In priority order. "Code" means it can be fixed in the script; "Process" needs a decision or action by people.
 
-| # | Finding | Type | Proposed fix |
-| --- | --- | --- | --- |
-| **F1** | **Auto-update from a public repository** (R1) | Code + Process | Distribute a **pinned** copy from a location IT controls (an internal repository or file share), with `@updateURL`/`@downloadURL` removed or pointed there. Alternatively, publish releases as tagged versions and point updates at a tag, not `main`. |
-| **F2** | **No independent review** (R4) | Process | A reviewer from the ServiceNow or security team reads the pinned version. The "What it touches" section of the README and section 2 above give the checklist. |
-| **F3** | **Tests not in the repository** (R4) | Code | Commit the mock-board test scripts (Playwright), with instructions to run them, so behaviour can be re-checked on every change. |
-| **F4** | **Runs on every ServiceNow instance** (R3) | Code | Restrict `@match` and `matches` to our instances in the internally distributed copy. Keep instance names out of the public repository; this needs a build step or a private copy. |
-| **F5** | **Audit trail** (R6) | Code | Optionally add a short work note on the copy, for example "Rolled over with Sprint Plan Mode", or a consistent marker, so script-assisted changes are visible server-side. |
-| **F6** | **Change rate** (R2, R4) | Process | Freeze features for a pilot period; changes go to a test instance first, then are re-pinned after review. |
-| **F7** | **Story text in browser storage and cookies** (R7) | Code | Store only story numbers in the history (not short descriptions or work-note excerpts), and drop the `sn_spm_copied` cookie in favour of local storage only. |
-| **F8** | **Userscript manager choice** (R9) | Process | Decide which manager is allowed (for example an open-source one) and allow-list it through browser policy, or use the unpacked extension under managed policy. |
-| **F9** | **AI data-sharing during development** (R8) | Process | Confirm the screenshots and page snapshots shared with the AI assistant were allowed under policy. If not, stop doing it and redact future material. |
-| **F10** | **Reliance on internals** (R5) | Code | Keep each feature behind its ⚙ switch (already done), and log a clear console warning when an expected element isn't found, so breakage after an upgrade is easy to diagnose. |
+| # | Finding | Type | Proposed fix | Status |
+| --- | --- | --- | --- | --- |
+| **F1** | **Auto-update from a public repository** (R1) | Code + Process | Distribute a **pinned** copy from a location IT controls (an internal repository or file share), with `@updateURL`/`@downloadURL` removed or pointed there. Alternatively, publish releases as tagged versions and point updates at a tag, not `main`. | Open |
+| **F2** | **No independent review** (R4) | Process | A reviewer from the ServiceNow or security team reads the pinned version. The "What it touches" section of the README and section 2 above give the checklist. | Open |
+| **F3** | **Tests not in the repository** (R4) | Code | Commit the mock-board test scripts (Playwright), with instructions to run them, so behaviour can be re-checked on every change. | **Done in v3.8.0**: `tests/`, 58 checks |
+| **F4** | **Runs on every ServiceNow instance** (R3) | Code | Restrict `@match` and `matches` to our instances in the internally distributed copy. Keep instance names out of the public repository; this needs a build step or a private copy. | Open |
+| **F5** | **Audit trail** (R6) | Code | Optionally add a short work note on the copy, for example "Rolled over with Sprint Plan Mode", or a consistent marker, so script-assisted changes are visible server-side. | **Done in v3.8.0**: ⚙ Mark rollovers in Work notes |
+| **F6** | **Change rate** (R2, R4) | Process | Freeze features for a pilot period; changes go to a test instance first, then are re-pinned after review. | Open |
+| **F7** | **Story text in browser storage and cookies** (R7) | Code | Store only story numbers in the history (not short descriptions or work-note excerpts), and drop the `sn_spm_copied` cookie in favour of local storage only. | **Done in v3.8.0** |
+| **F8** | **Userscript manager choice** (R9) | Process | Decide which manager is allowed (for example an open-source one) and allow-list it through browser policy, or use the unpacked extension under managed policy. | Open |
+| **F9** | **AI data-sharing during development** (R8) | Process | Confirm the screenshots and page snapshots shared with the AI assistant were allowed under policy. If not, stop doing it and redact future material. | Open |
+| **F10** | **Reliance on internals** (R5) | Code | Keep each feature behind its ⚙ switch (already done), and log a clear console warning when an expected element isn't found, so breakage after an upgrade is easy to diagnose. | **Done in v3.8.0** |
 
 ---
 
@@ -134,7 +134,7 @@ The board extras (points badges, totals, missing-field icons) are harder to do n
 
 ## 7. Verdict
 
-**Not approved as it stands.** The main blockers are auto-update from a public repository (F1) and the lack of independent review and reproducible tests (F2, F3).
+**Not approved as it stands.** The main blockers are auto-update from a public repository (F1) and the lack of independent review (F2). Reproducible tests (F3) were added in v3.8.0.
 
 **Approvable as a time-boxed pilot** for one team if:
 
@@ -154,7 +154,7 @@ At the end of the pilot, we decide between: keep it under these controls, build 
 
 1. **Who besides you has read the code?** Answer honestly: so far, nobody independent. Offer the pinned version for review (F2).
 2. **What happens if your GitHub account is compromised?** Today, the next update reaches every installed copy. That's why F1 matters; offer internal hosting.
-3. **What went wrong in v2.1, and how do I know it won't happen again?** Explain the copy loop, then the fix: no auto-click by default, the copy guard, older versions switched off. Admit it was found on the live board, and offer committed tests (F3).
+3. **What went wrong in v2.1, and how do I know it won't happen again?** Explain the copy loop, then the fix: no auto-click by default, the copy guard, older versions switched off. Admit it was found on the live board, and point to the committed tests (F3, v3.8.0), which catch that loop when run against v2.1.
 4. **Did any production data go to the AI tool?** Yes: screenshots of the board and page-structure snapshots. Ask what the policy is (F9).
 5. **Does it send anything outside our instance?** No. Point to section 2 and the README's "What it touches".
 6. **Can it be turned off quickly?** Yes: the mode toggle, each ⚙ switch, disabling it in the userscript manager, or (once distributed internally) withdrawing the pinned copy.

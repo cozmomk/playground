@@ -51,6 +51,7 @@ async function start({ settings, seed } = {}) {
     },
     async clickRollover(num) {
       await h.until(() => h.board().evaluate((n) => { const c = document.getElementById(n + "_id"); const b = c && c.querySelector(".spm-roll"); return b && b.offsetParent !== null; }, num), 8000, "⇥ on " + num);
+      await h.board().hover(`[id="${num}_id"]`);   // ⇥ appears in the card's corner on hover
       await h.board().click(`[id="${num}_id"] .spm-roll`);
     },
     history: () => page.evaluate(() => JSON.parse(sessionStorage.getItem("sn_spm_log") || "[]").map((e) => e.msg)),
