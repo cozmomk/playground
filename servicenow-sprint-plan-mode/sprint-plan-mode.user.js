@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.6.0
+// @version      3.6.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.6.0";
+  const VERSION = "3.6.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1249,8 +1249,10 @@
       const leaf = t.parentElement;
       if (!leaf || leaf.closest(".spm-ui, .modal, #sn-spm-solo-popup")) continue;
       // the card: nearest ancestor that looks like one, else the first box of card size
-      // (start above the number itself: its own class can contain "card", e.g. "card-number")
-      let card = leaf.parentElement && leaf.parentElement.closest('[class*="card"]:not([class*="cards"]), li, [draggable="true"]');
+      // The board's cards are li.vtb-card. Otherwise the nearest box that looks like a card,
+      // starting above the number itself (its own class can contain "card", e.g. "card-number").
+      let card = leaf.closest("li.vtb-card") ||
+        (leaf.parentElement && leaf.parentElement.closest('[class*="card"]:not([class*="cards"]):not([class*="component"]), li, [draggable="true"]'));
       if (!card) {
         for (let n = leaf.parentElement; n && n !== document.body; n = n.parentElement) {
           const r = n.getBoundingClientRect();
@@ -1466,18 +1468,31 @@
     }
   };
 
-  // The card's title block: the element holding the card's title (the card's aria-label), widened
-  // to the outermost element that holds nothing but that title
+  // The card's title block. Never guessed: if it can't be found, no subheader is shown.
+  //  1) the smallest element whose whole text is the card's title (its aria-label), widened to
+  //     the outermost element holding only that title;
+  //  2) else the first part of the card's content wrapper (div.vtb-card-component-wrapper) that
+  //     has text and isn't the meta section with the date and STRY number.
   const cardTitleBlock = (card) => {
     const label = (card.getAttribute("aria-label") || "").trim();
-    const leaves = [...card.querySelectorAll("*")].filter((n) => n.childElementCount === 0 && !n.closest(".spm-ui"));
-    let leaf = label ? leaves.find((n) => n.textContent.trim() === label) : null;
-    if (!leaf) leaf = leaves.find((n) => { const t = n.textContent.trim(); return t.length > 3 && !NUM_RE.test(t); });
-    if (!leaf) return null;
-    let block = leaf;
-    while (block.parentElement && block.parentElement !== card &&
-      block.parentElement.textContent.trim() === block.textContent.trim()) block = block.parentElement;
-    return block;
+    if (label) {
+      const hits = [...card.querySelectorAll("*")].filter((n) => !n.closest(".spm-ui") && n.textContent.trim() === label);
+      if (hits.length) {
+        let block = hits[hits.length - 1];   // deepest match
+        while (block.parentElement && block.parentElement !== card &&
+          block.parentElement.textContent.trim() === label) block = block.parentElement;
+        return block;
+      }
+    }
+    const wrap = card.querySelector(".vtb-card-component-wrapper");
+    if (wrap) {
+      for (const part of wrap.children) {
+        if (part.classList.contains("spm-ui") || part.matches(".vtb-card-component-meta-wrapper, [class*='_meta']")) continue;
+        if (part.querySelector("a.open-record-button, .spm-card-tools")) continue;
+        if (part.textContent.trim()) return part;
+      }
+    }
+    return null;
   };
   // Enhancement short description as a subheader under the card title, in the STRY number's colour
   const enhancementSubheader = (card, numberLeaf, info) => {
