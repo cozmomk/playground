@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.7.2
+// @version      3.9.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.7.2";
+  const VERSION = "3.9.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -83,6 +83,13 @@
   const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
   const log = (...a) => console.info(TAG, ...a);
+  // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
+  const warned = new Set();
+  const warnOnce = (key, msg) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    console.warn(TAG, `${msg} (v${VERSION}; switch the affected part off in ⚙ if it looks wrong)`);
+  };
 
   log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
 
@@ -148,31 +155,26 @@
   const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
   const resetWf = () => setWf({ step: "IDLE" });
 
-  // Stories already copied (guards against duplicate copies, even across reloads and tabs)
-  // Also mirrored in a cookie, so a localStorage wipe can't re-enable a duplicate copy
+  // Stories already copied (guards against duplicate copies, even across reloads and tabs).
+  // Kept in localStorage only. Before v3.8 it was mirrored in a cookie with the story numbers,
+  // which was sent to the instance with every request; that cookie is deleted here.
+  if (/(?:^|;\s*)sn_spm_copied=/.test(document.cookie)) {
+    document.cookie = "sn_spm_copied=; path=/; max-age=0; SameSite=Lax; Secure";
+  }
   const getCopied = () => {
-    try {
-      const ls = localStorage.getItem(KEY_COPIED);
-      if (ls) return JSON.parse(ls) || {};
-      const m = document.cookie.match(/(?:^|;\s*)sn_spm_copied=([^;]*)/);
-      return m ? JSON.parse(decodeURIComponent(m[1])) || {} : {};
-    } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
   };
   const markCopied = (num) => {
     const c = getCopied();
     const now = Date.now();
     for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
     c[num] = now;
-    const json = JSON.stringify(c);
-    localStorage.setItem(KEY_COPIED, json);
-    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
   };
   const unmarkCopied = (num) => {
     const c = getCopied();
     delete c[num];
-    const json = JSON.stringify(c);
-    localStorage.setItem(KEY_COPIED, json);
-    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
   };
   const copiedAt = (num) => {
     const t = getCopied()[num];
@@ -187,11 +189,13 @@
     { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
     { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
     { key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
-    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
+    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true },
+    { key: "auditNote", label: "Mark rollovers in Work notes", hint: "Adds a one-line [Sprint Plan Mode] note to the copy and the original when you save them", def: true }
   ];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
@@ -229,7 +233,9 @@
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
       .spm-ui{font-family:${FONT};font-size:13px;color:${C.text};line-height:1.35;box-sizing:border-box}
       .spm-ui *{box-sizing:border-box}
-      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-enh-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
+      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-card-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
+      li.vtb-card.spm-pos{position:relative}li.vtb-card > .spm-roll{opacity:0;transition:opacity .12s}
+      li.vtb-card:hover > .spm-roll,li.vtb-card:focus-within > .spm-roll{opacity:.9}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
         box-shadow:0 1px 3px rgba(3,45,66,.12)}
       .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
@@ -858,7 +864,10 @@
   };
   const addSplit = (role, other) => {
     const place = placePopups(ROLE[role].side);
-    if (!place) return;   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+    if (!place) {   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+      if (window.frameElement) warnOnce("popup", "Story popup (.modal-dialog / role=dialog) not found; side-by-side view skipped");
+      return;
+    }
     const { pd } = place;
     refDoc = pd;
     ensureStyles(pd);
@@ -1031,7 +1040,7 @@
       banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
       return false;
     }
-    logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+    logEvent(`${num} work note added (${note.length} characters)`);
     noteBox.value = "";
     return true;
   };
@@ -1048,6 +1057,17 @@
   };
   const NOTES_LABEL = "Notes on progress or actions taken";
   const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
+  // F5 (IT review): mark script-assisted rollovers in the story's own Work notes, so they're
+  // visible on the server. Set just before ServiceNow saves (from the Save/Update click), once.
+  const addAuditNote = (num, text) => {
+    if (!settings().auditNote) return;
+    if (!notesControl()) { warnOnce("audit-notes", `${num}: no Work notes field on this form, so the rollover marker wasn't added`); return; }
+    const cur = String(gf().getValue(CFG.notesField) || "");
+    if (cur.includes("[Sprint Plan Mode")) return;
+    const marker = `[Sprint Plan Mode v${VERSION}] ${text}`;
+    try { gf().setValue(CFG.notesField, cur.trim() ? `${cur.trim()}\n\n${marker}` : marker); } catch { return; }
+    logEvent(`${num} rollover marker added to Work notes`, `audit:${num}`);
+  };
 
   // Label bar for this form; role = what THIS form is; other = the reference panel's story
   const showStory = (role, num, sd, other) => {
@@ -1100,6 +1120,7 @@
       return;
     }
     if (noteBox || Date.now() - copyNotes.since < 6000) return;
+    warnOnce("notes", "Work notes field not found on the copy; showing the fallback notes box");
     {
         // Still no Work notes on this form view: offer a box that is saved as a work note on Update
         const { num, card } = copyNotes;
@@ -1193,6 +1214,7 @@
         if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
         const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
         const pts = gf().getValue(CFG.pointsField) || "";
+        addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on a copy.`);
         setWf({ ...w, origDone: true });
         logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
       }, { capture: true });
@@ -1276,7 +1298,7 @@
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description,project,project.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           for (const r of rows || []) {
@@ -1284,7 +1306,8 @@
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
               empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
-              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description") };
+              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
+              project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : "") };
           }
         });
     }), Promise.resolve())
@@ -1396,13 +1419,19 @@
     // jQuery click handler that opens the quick view. A simulated click bubbles up to the card, so
     // instead run only the link's own handler; never a click the card can see.
     const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
-    if (!openRecordLink(link)) link.click();   // last resort (no jQuery/Angular on this page)
+    if (!openRecordLink(link)) {   // last resort (no jQuery/Angular on this page)
+      warnOnce("open-link", "Couldn't run the STRY number link's own handler (jQuery/ng-click); fell back to a click, which may open the quick view");
+      link.click();
+    }
   };
 
   const boardCards = () => {
     if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
     ensureStyles();
     const cards = findCards();
+    if (cards.length && !cards.some((c) => c.card.matches("li.vtb-card"))) {
+      warnOnce("cards", "Board cards aren't li.vtb-card any more; badges, icons and subheaders may be placed wrongly");
+    }
     const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
     if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
@@ -1428,14 +1457,9 @@
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
-        const go = smallButton("⇥", () => startRollover(num, leaf), document);
-        go.className = "spm-btn spm-roll";
-        go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
-        go.style.cssText = "padding:0 .45em;font-size:.9em;line-height:1.35;color:inherit;background:transparent;" +
-          "border:1px solid currentColor;border-radius:.25em;opacity:.8;cursor:pointer";
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
         miss.className = "spm-miss";
-        tools.append(miss, pill, go);
+        tools.append(miss, pill);
         leaf.before(tools);
       }
       // Missing-field icons (fields marked "not needed" for this story are left out)
@@ -1460,7 +1484,7 @@
         pill.style.display = settings().points ? "" : "none";
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
-      const go = tools.querySelector(".spm-roll");
+      const go = rolloverButton(card, num, leaf);
       if (go) {   // only while the mode is on, and not on finished stories
         const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "");
         go.style.display = show ? "" : "none";
@@ -1489,7 +1513,10 @@
   };
   const compactFooter = (card) => {
     const meta = card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta) return;
+    if (!meta) {
+      if (settings().compactFooter) warnOnce("footer", "Card footer (.vtb-card-component-meta-wrapper) not found; one-line footer skipped");
+      return;
+    }
     if (!settings().compactFooter) { if (card.querySelector("[data-spm-orig-css]")) restoreCss(card); return; }
     const last = meta.querySelector(".vtb-card-component_meta_last");
     // Row direction is forced: the board lays these sections out as columns
@@ -1521,6 +1548,25 @@
     }
   };
 
+  // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
+  // focused (the stylesheet fades it in); hidden entirely while the mode is off
+  const rolloverButton = (card, num, leaf) => {
+    let go = card.querySelector(":scope > .spm-roll");
+    if (go && go.dataset.inst === INSTANCE) return go;
+    go?.remove();
+    if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
+    go = smallButton("⇥", () => startRollover(num, leaf), document);
+    go.className = "spm-ui spm-btn spm-roll";
+    go.dataset.inst = INSTANCE;
+    go.title = "Copy to next sprint: opens this story and starts the rollover side by side";
+    go.setAttribute("aria-label", `Copy ${num} to next sprint`);
+    go.style.cssText = "position:absolute;top:.4em;right:.4em;z-index:2;padding:0 .45em;font-size:.9em;line-height:1.35;" +
+      "color:inherit;background:inherit;border:1px solid currentColor;border-radius:.25em;cursor:pointer";
+    stopCardEvents(go);
+    card.appendChild(go);
+    return go;
+  };
+
   // The card's title block. Never guessed: if it can't be found, no subheader is shown.
   //  1) the smallest element whose whole text is the card's title (its aria-label), widened to
   //     the outermost element holding only that title;
@@ -1547,27 +1593,34 @@
     }
     return null;
   };
-  // Enhancement short description as a subheader under the card title, in the STRY number's colour
-  const enhancementSubheader = (card, numberLeaf, info) => {
-    const existing = card.querySelector(".spm-enh-sub");
-    const text = settings().enhTitle ? (info.enhancementText || "").trim() : "";
-    if (!text) { existing?.remove(); return; }
-    const title = cardTitleBlock(card);
-    if (!title) return;
-    let sub = existing;
-    if (!sub || sub.previousElementSibling !== title) {
-      sub?.remove();
-      sub = mk(document, "div");
-      sub.className = "spm-ui spm-enh-sub";
-      title.after(sub);
+  // Subheaders under the card title, in the STRY number's colour: the Enhancement's short
+  // description, then the Project's name, each only when the story has one
+  const subLine = (card, cls, after, text, tip, color) => {
+    let el = card.querySelector(`.${cls}`);
+    if (!text) { el?.remove(); return after; }
+    if (!el || el.previousElementSibling !== after) {
+      el?.remove();
+      el = mk(document, "div");
+      el.className = `spm-ui spm-card-sub ${cls}`;
+      after.after(el);
     }
-    const color = getComputedStyle(numberLeaf).color;
     const css = `color:${color};font-size:.85em;font-weight:400;line-height:1.3;margin-top:.15em;` +
       "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-    if (sub.dataset.css !== css) { sub.style.cssText = css; sub.dataset.css = css; }
-    if (sub.textContent !== text) sub.textContent = text;
-    const tip = `Enhancement ${info.enhancement || ""}: ${text}`.replace("  ", " ");
-    if (sub.title !== tip) sub.title = tip;
+    if (el.dataset.css !== css) { el.style.cssText = css; el.dataset.css = css; }
+    if (el.textContent !== text) el.textContent = text;
+    if (el.title !== tip) el.title = tip;
+    return el;
+  };
+  const enhancementSubheader = (card, numberLeaf, info) => {
+    const enh = settings().enhTitle ? (info.enhancementText || "").trim() : "";
+    const proj = settings().projectOnCards ? (info.projectText || "").trim() : "";
+    if (!enh && !proj) { card.querySelectorAll(".spm-card-sub").forEach((n) => n.remove()); return; }
+    const title = cardTitleBlock(card);
+    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement and Project lines skipped");
+    if (!title) return;
+    const color = getComputedStyle(numberLeaf).color;
+    const after = subLine(card, "spm-enh-sub", title, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
+    subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `${info.project}: ${proj}` : proj, color);
   };
   // ---- Board totals --------------------------------------------------------------
   // Visual Task Board markup (captured from the live board):
@@ -1679,7 +1732,11 @@
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
     if (!settings().totals) { document.querySelectorAll(".spm-total").forEach((n) => n.remove()); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
-    if (!swimlanes.length) return;
+    if (!swimlanes.length) {
+      if (document.querySelector("li.vtb-card")) warnOnce("totals", "Swimlanes (li.swim-lane-li) not found; point totals skipped");
+      return;
+    }
+    if (!document.querySelector("li.v-lane-header-item")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
     ensureStyles();
     const colTotals = {};
     for (const sl of swimlanes) {
@@ -1704,7 +1761,8 @@
   };
 
   const removeCardTools = () => {
-    document.querySelectorAll(".spm-card-tools, .spm-enh-sub").forEach((n) => n.remove());
+    document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
+    document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));
     restoreCss(document);
   };
 
@@ -1753,7 +1811,7 @@
           clearInterval(countdown);
           markCopied(num);
           setWf({ step: "COPY_OPEN", orig: num, origId: recordId(), origSd: sd });
-          logEvent(`Copy Story clicked on ${num}${sd ? ` "${sd}"` : ""}`);
+          logEvent(`Copy Story clicked on ${num}`);
           banner("wait for ServiceNow to open the copy.");
         }, { capture: true, once: true });
       };
@@ -1813,8 +1871,7 @@
         });
         return;
       }
-      const copySd = gf().getValue("short_description") || "";
-      logEvent(`${wf.orig} copied → ${num}${copySd ? ` "${copySd}"` : ""}`, `copied:${num}`);
+      logEvent(`${wf.orig} copied → ${num}`, `copied:${num}`);
       const st = setClosedState();
       if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
       showStory("COPY", num, gf().getValue("short_description") || "",
@@ -1828,7 +1885,8 @@
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
-          if (note) logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+          if (note) logEvent(`${num} work note added (${note.length} characters)`);
+          addAuditNote(num, `Copy of ${wf.orig}, closed as the work done this sprint.`);
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
           const copyFields = readSyncFields();
           sessionStorage.removeItem(KEY_COPY_PTS);
@@ -1892,6 +1950,7 @@
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+          addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on ${wf.copy || "a copy"}.`);
           logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
           resetWf();
         }, { capture: true, once: true });
