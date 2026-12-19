@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.9.0**
+Current version: **3.10.0**
 
 ---
 
@@ -86,7 +86,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.9.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.10.0 loaded in …`.
 
 ---
 
@@ -106,22 +106,22 @@ If you update the copy without saving the original, the original reopens and get
 
 ## Settings
 
-Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance.
+Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance. The panel groups them by where they apply:
 
-| Setting | Default |
-| --- | --- |
-| Points on cards | on |
-| One-line card footer | off |
-| Enhancement on cards | on |
-| Project on cards | on |
-| Story size bar | on |
-| Missing-field icons | on |
-| Point totals | on |
-| Copy to next sprint (⇥) | on |
-| Side-by-side copy and original | on |
-| Condensed story form | on |
-| Mark rollovers in Work notes | on |
-| Sprint capacity (points) | 80 |
+| Section | Setting | Default |
+| --- | --- | --- |
+| **Board cards** (mode on or off; ⇥ only while on) | Points on cards | on |
+| | Story size bar | on |
+| | Sprint capacity (points), the size bar's 100% | 80 |
+| | Enhancement on cards | on |
+| | Project on cards | on |
+| | Missing-field icons | on |
+| | One-line card footer | off |
+| | Copy to next sprint (⇥) | on |
+| **Board columns and swimlanes** | Point totals | on |
+| **Story form** (while rolling a story over) | Side-by-side copy and original | on |
+| | Condensed story form | on |
+| | Mark rollovers in Work notes | on |
 
 Further options are in the `CFG` block at the top of `content.js`, or of the installed userscript (an update overwrites edits there):
 
@@ -144,7 +144,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.9.0 code; line numbers refer to `content.js`.
+Verified against the v3.10.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -152,18 +152,18 @@ Verified against the v3.9.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1349); `work_notes` (only the fallback notes box, line 1022) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 573) | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1369); `work_notes` (only the fallback notes box, line 1042) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 593) | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
 
-**Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. So does the audit marker: with **Mark rollovers in Work notes** on (the default), a line such as `[Sprint Plan Mode v3.9.0] Copy of STRY0012345, closed as the work done this sprint.` is added to the Work notes of the copy and of the original (line 1045), so a rollover can be told apart from a manual edit in the record's history. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
+**Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. So does the audit marker: with **Mark rollovers in Work notes** on (the default), a line such as `[Sprint Plan Mode v3.10.0] Copy of STRY0012345, closed as the work done this sprint.` is added to the Work notes of the copy and of the original (line 1065), so a rollover can be told apart from a manual edit in the record's history. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
 **Stored in the browser:**
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 144).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). One Angular `scope.$eval` (line 1386) runs the board link's **own** `ng-click` expression to open a story's form.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1417), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1391). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -171,10 +171,10 @@ Verified against the v3.9.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 1830).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 1862).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 1756).
-- **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 60).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 1788).
+- **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 62).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
 - **Fails soft, and says so:** if the board's or form's markup changes and a part can't be found, that part isn't shown, and the console shows one `[Sprint Plan Mode]` warning naming what's missing and the version (line 71).
@@ -206,7 +206,7 @@ Verified against the v3.9.0 code; line numbers refer to `content.js`.
   cd tests && npm install && npx playwright install chromium && npm test
   ```
 
-  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, and the warnings when the board's layout changes. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, the warnings when the board's layout changes, the `ng-click` check, and the settings sections. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
 ---
@@ -226,6 +226,8 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.10.0 | Settings panel grouped into sections by where they apply: board cards, board columns and swimlanes, story form |
+| 3.9.1 | Security: ⇥ only acts on an `ng-click` that is exactly `openClassicFormDialog($event)`, calling that function directly instead of evaluating the attribute |
 | 3.9.0 | ⇥ moved to the card's top-right corner, shown on hover; Project name under the Enhancement on cards with a Project; Enhancement tooltip without the "Enhancement" prefix |
 | 3.8.0 | IT review fixes: automated test suite, Work notes audit marker, no story text in storage or cookies, console warnings when the layout changes |
 | 3.7.x | One-line card footer (off by default); sizes relative to the board's text |

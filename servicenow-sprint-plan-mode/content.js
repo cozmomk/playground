@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.9.0";
+  const VERSION = "3.10.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -167,18 +167,24 @@
   // ---- Settings (gear next to the Sprint Plan Mode button) --------------------------
   // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
   const KEY_SETTINGS = "sn_spm_settings";
+  // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
+  const SETTINGS_SECTIONS = {
+    cards: { title: "Board cards", hint: "On every card, whether Sprint Plan Mode is on or off (⇥ only while it's on)" },
+    lanes: { title: "Board columns and swimlanes", hint: "Totals in the column and swimlane headers" },
+    form: { title: "Story form", hint: "While Sprint Plan Mode is on and you roll a story over" }
+  };
   const SETTINGS = [
-    { key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
-    { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
-    { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
-    { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
-    { key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
-    { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
-    { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
-    { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
-    { key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
-    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true },
-    { key: "auditNote", label: "Mark rollovers in Work notes", hint: "Adds a one-line [Sprint Plan Mode] note to the copy and the original when you save them", def: true }
+    { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
+    { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
+    { section: "cards", key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
+    { section: "cards", key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
+    { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
+    { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
+    { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
+    { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true },
+    { section: "form", key: "auditNote", label: "Mark rollovers in Work notes", hint: "Adds a one-line [Sprint Plan Mode] note to the copy and the original when you save them", def: true }
   ];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
@@ -438,27 +444,41 @@
     const open = document.getElementById("sn-spm-settings");
     if (open) { open.remove(); return; }
     ensureStyles();
-    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px");
+    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px;max-height:calc(100vh - 90px);overflow-y:auto");
     panel.id = "sn-spm-settings";
     panel.className = "spm-ui spm-box";
     const head = el("div", "", "display:flex;align-items:center;margin-bottom:8px");
     head.append(el("b", "Sprint Plan Mode settings", "flex:1;font-size:14px"), smallButton("✕", () => panel.remove()));
     panel.appendChild(head);
+    const capRow = () => {   // the size bar's 100%: shown right under "Story size bar"
+      const row = el("label", "", "display:flex;gap:8px;align-items:center;padding:3px 0 6px 24px");
+      const cap = el("input", "", "width:64px"); cap.type = "number"; cap.min = "1"; cap.step = "1";
+      cap.className = "spm-input"; cap.value = String(capacity());
+      cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
+      row.append(el("span", "Sprint capacity (points)", "flex:1"), cap);
+      return row;
+    };
+    let section = null;
     for (const d of SETTINGS) {
+      if (d.section !== section) {
+        section = d.section;
+        const sec = SETTINGS_SECTIONS[section];
+        const h = el("div", "", "margin-top:10px;padding:6px 0 2px;border-top:2px solid #c9d1d8");
+        h.className = "spm-settings-section";
+        h.dataset.section = section;
+        h.append(el("div", sec.title, "font-weight:700;font-size:13px"), Object.assign(el("div", sec.hint), { className: "spm-hint" }));
+        panel.appendChild(h);
+      }
       const row = el("label", "", "display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;border-top:1px solid #e6eaee");
+      row.dataset.key = d.key;
       const cb = el("input"); cb.type = "checkbox"; cb.checked = !!settings()[d.key]; cb.style.marginTop = "3px";
       cb.addEventListener("change", () => setSetting(d.key, cb.checked));
       const txt = el("span");
       txt.append(el("div", d.label, "font-weight:600"), Object.assign(el("div", d.hint), { className: "spm-hint" }));
       row.append(cb, txt);
       panel.appendChild(row);
+      if (d.key === "sizeBar") panel.appendChild(capRow());
     }
-    const capRow = el("label", "", "display:flex;gap:8px;align-items:center;padding:7px 0 2px;border-top:1px solid #e6eaee");
-    const cap = el("input", "", "width:64px"); cap.type = "number"; cap.min = "1"; cap.step = "1";
-    cap.className = "spm-input"; cap.value = String(capacity());
-    cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
-    capRow.append(el("span", "Sprint capacity (points)", "flex:1;font-weight:600"), cap);
-    panel.appendChild(capRow);
     panel.appendChild(Object.assign(el("div", "Saved in this browser for this ServiceNow instance."), { className: "spm-hint" }));
     document.body.appendChild(panel);
   };
@@ -1366,6 +1386,10 @@
     input.select();
   };
 
+  // The only ng-click the ⇥ button will act on (the board's STRY number link)
+  const NG_CLICK_FN = "openClassicFormDialog";
+  const NG_CLICK_OK = /^\s*openClassicFormDialog\(\s*\$event\s*\)\s*;?\s*$/;
+
   const openRecordLink = (a) => {
     const $ = W.jQuery;
     try {   // 1) the link's own click handlers, without bubbling to the card
@@ -1376,16 +1400,24 @@
         return true;
       }
     } catch (err) { log("⇥ link handler failed:", err.message); }
-    try {   // 2) the link's ng-click expression (openClassicFormDialog($event)) in its scope
+    try {   // 2) the link's ng-click, only if it is exactly openClassicFormDialog($event).
+      // The attribute is never evaluated: the script calls that one named function on the link's
+      // scope itself, so nothing else written in the page's markup can be run through here.
       const ng = W.angular, expr = a.getAttribute("ng-click");
-      const el = ng && ng.element(a);
-      const scope = el && (el.scope() || el.isolateScope());
-      if (scope && expr) {
-        const ev = $ ? $.Event("click") : { type: "click", preventDefault() {}, stopPropagation() {} };
-        ev.target = ev.currentTarget = a;
-        scope.$apply(() => scope.$eval(expr, { $event: ev }));
-        log("⇥ opened the story through the link's ng-click");
-        return true;
+      if (ng && expr) {
+        if (!NG_CLICK_OK.test(expr)) {
+          warnOnce("ng-click", `The STRY number link's ng-click isn't ${NG_CLICK_FN}($event) any more, so it isn't run`);
+          return false;
+        }
+        const el = ng.element(a);
+        const scope = el && (el.scope() || el.isolateScope());
+        if (scope && typeof scope[NG_CLICK_FN] === "function") {
+          const ev = $ ? $.Event("click") : { type: "click", preventDefault() {}, stopPropagation() {} };
+          ev.target = ev.currentTarget = a;
+          scope.$apply(() => scope[NG_CLICK_FN](ev));
+          log("⇥ opened the story through the link's ng-click function");
+          return true;
+        }
       }
     } catch (err) { log("⇥ ng-click failed:", err.message); }
     return false;
