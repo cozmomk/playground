@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.5.0";
+  const VERSION = "3.6.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -168,6 +168,7 @@
   const SETTINGS = [
     { key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
@@ -1253,14 +1254,16 @@
     for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra}` +
+      // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           for (const r of rows || []) {
             const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
-              empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field) };
+              empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
+              enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description") };
           }
         });
     }), Promise.resolve())
@@ -1442,7 +1445,44 @@
         go.style.display = show ? "" : "none";
         go.disabled = !show;
       }
+      enhancementSubheader(card, leaf, info);
     }
+  };
+
+  // The card's title block: the element holding the card's title (the card's aria-label), widened
+  // to the outermost element that holds nothing but that title
+  const cardTitleBlock = (card) => {
+    const label = (card.getAttribute("aria-label") || "").trim();
+    const leaves = [...card.querySelectorAll("*")].filter((n) => n.childElementCount === 0 && !n.closest(".spm-ui"));
+    let leaf = label ? leaves.find((n) => n.textContent.trim() === label) : null;
+    if (!leaf) leaf = leaves.find((n) => { const t = n.textContent.trim(); return t.length > 3 && !NUM_RE.test(t); });
+    if (!leaf) return null;
+    let block = leaf;
+    while (block.parentElement && block.parentElement !== card &&
+      block.parentElement.textContent.trim() === block.textContent.trim()) block = block.parentElement;
+    return block;
+  };
+  // Enhancement short description as a subheader under the card title, in the STRY number's colour
+  const enhancementSubheader = (card, numberLeaf, info) => {
+    const existing = card.querySelector(".spm-enh-sub");
+    const text = settings().enhTitle ? (info.enhancementText || "").trim() : "";
+    if (!text) { existing?.remove(); return; }
+    const title = cardTitleBlock(card);
+    if (!title) return;
+    let sub = existing;
+    if (!sub || sub.previousElementSibling !== title) {
+      sub?.remove();
+      sub = mk(document, "div");
+      sub.className = "spm-ui spm-enh-sub";
+      title.after(sub);
+    }
+    const color = getComputedStyle(numberLeaf).color;
+    const css = `color:${color};font-size:12px;font-weight:400;line-height:16px;margin-top:2px;` +
+      "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
+    if (sub.dataset.css !== css) { sub.style.cssText = css; sub.dataset.css = css; }
+    if (sub.textContent !== text) sub.textContent = text;
+    const tip = `Enhancement ${info.enhancement || ""}: ${text}`.replace("  ", " ");
+    if (sub.title !== tip) sub.title = tip;
   };
   // ---- Board totals --------------------------------------------------------------
   // Visual Task Board markup (captured from the live board):
@@ -1577,7 +1617,7 @@
     }
   };
 
-  const removeCardTools = () => document.querySelectorAll(".spm-card-tools").forEach((n) => n.remove());
+  const removeCardTools = () => document.querySelectorAll(".spm-card-tools, .spm-enh-sub").forEach((n) => n.remove());
 
   // In the story form: was this story sent here by the board's "Copy to next sprint"?
   const takeAutoCopy = (num) => {
