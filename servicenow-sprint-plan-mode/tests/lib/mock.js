@@ -1,0 +1,213 @@
+// A small ServiceNow mock for testing the script in a real browser (Playwright, Chromium).
+//
+// It reproduces the structures the script depends on, as captured from a live instance:
+//   top page > board frame ($vtb.do) > story popup layer (div.modal, position:fixed, z-index 1060)
+//   > div.modal-dialog > iframe#classic_iframe (the story form)
+//   board cards li.vtb-card (aria-label = title, .vtb-card-header-wrapper, meta section with
+//   a.sn-card-component-detail.open-record-button opening the form through its own handler,
+//   while a click on the card opens a "quick view"); column headers li.v-lane-header-item;
+//   swimlanes li.swim-lane-li with cells li.vtb-lane; story forms with g_form, element.<table>.<field>
+//   containers, Save/Update/Delete buttons, a Copy Story related link, and Work notes that load late.
+// Plus a Table API backed by an in-memory database (GET, PATCH), Copy Story and Delete.
+
+const HOST = "https://test.service-now.com";
+
+const SPRINTS = {
+  S1: { sys_id: "S1", short_description: "BA 2026-10-05", start_date: "2026-10-05 08:00:00", assignment_group: "G" },
+  S2: { sys_id: "S2", short_description: "BA 2026-10-19", start_date: "2026-10-19 08:00:00", assignment_group: "G" }
+};
+const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
+const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
+const PRODUCTS = { P1: "HRMS" };
+
+function seedDb() {
+  return {
+    STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "", enhancement: "E1", lane: "A" },
+    STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
+    STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B" },
+    STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
+  };
+}
+
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const STATES = [["1", "Draft"], ["2", "Work in progress"], ["3", "Complete"]];
+const displayOf = (field, v) => field === "sprint" ? (SPRINTS[v] || {}).short_description || ""
+  : field === "theme" ? THEMES[v] || "" : field === "product" ? PRODUCTS[v] || ""
+  : field === "enhancement" ? (ENHANCEMENTS[v] || {}).number || "" : "";
+
+// ---- story form ---------------------------------------------------------------------
+function storyPage(num, r, opts = {}) {
+  const ref = (f, label) => `<div id="element.rm_story.${f}" class="form-group"><label>${label}</label>
+    <input type="hidden" id="rm_story.${f}" value="${esc(r[f] || "")}"><input id="sys_display.rm_story.${f}" value="${esc(displayOf(f, r[f]))}"></div>`;
+  return `<!doctype html><html><head><title>${num}</title></head><body style="margin:0;font:13px Arial">
+<div class="form-header" style="display:flex;justify-content:space-between;padding:6px;background:#eef">
+  <b>Story ${esc(r.sd)}</b>
+  <span><button type="button" id="sysverb_update_and_stay">Save</button>
+  <button type="button" id="sysverb_update">Update</button>
+  <button type="button" id="sysverb_delete">Delete</button></span></div>
+<input type="hidden" id="sysparm_view" value="scrum">
+<div id="sec1" style="padding:6px">
+  <div id="element.rm_story.number" class="form-group"><label>Number</label><input id="rm_story.number" value="${num}" readonly></div>
+  <div id="element.rm_story.state" class="form-group"><label>State</label><select id="rm_story.state">${STATES.map(([v, l]) => `<option value="${v}"${v === r.state ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+  <div id="element.rm_story.story_points" class="form-group"><label>Points</label><input id="rm_story.story_points" value="${esc(r.pts)}"></div>
+  ${ref("sprint", "Sprint")}${ref("theme", "Theme")}${ref("product", "Product")}${ref("project", "Project")}
+  <div id="element.rm_story.short_description" class="form-group"><label>Short description</label><input id="rm_story.short_description" value="${esc(r.sd)}"></div>
+  <div id="element.rm_story.description" class="form-group"><label>Description</label><textarea id="rm_story.description">details</textarea></div>
+  <div id="element.rm_story.acceptance_criteria" class="form-group" style="height:160px"><label>Acceptance criteria</label></div>
+</div>
+<div class="tabs"><span>Notes</span> | <span>Related Records</span></div>
+<div id="notes_section" style="display:none;padding:6px"></div>
+<div id="tab2" style="display:none">${ref("enhancement", "Enhancement")}</div>
+<div class="related_links"><a href="#" class="navigation_link action_context" onclick="location.href='/copy/${num}';return false;">Copy Story</a></div>
+<script>
+  // Work notes live in the activity area of the Notes tab and load after the form
+  setTimeout(() => { document.getElementById('notes_section').innerHTML =
+    '<div class="sn-stream"><div class="form-group"><label><span>Work notes (Internal Only)</span></label>' +
+    '<div><textarea id="rm_story.work_notes"></textarea><button type="button">Post</button></div></div><div class="activities">Activities</div></div>'; },
+    ${opts.noWorkNotes ? 999999 : 700});
+  const id = (f) => document.getElementById(f);
+  const plain = { state: 'rm_story.state', story_points: 'rm_story.story_points', short_description: 'rm_story.short_description', number: 'rm_story.number', work_notes: 'rm_story.work_notes' };
+  const refs = ['sprint', 'theme', 'product', 'project', 'enhancement'];
+  window.g_ck = 'token';
+  window.g_form = {
+    getTableName: () => 'rm_story', getUniqueValue: () => '${num}_id', getViewName: () => 'scrum',
+    getLabelOf: (f) => ({ theme: 'Theme', product: 'Product', project: 'Project', enhancement: 'Enhancement', work_notes: 'Work notes', description: 'Description' })[f] || f,
+    getControl: (f) => plain[f] ? id(plain[f]) : (refs.includes(f) ? id('sys_display.rm_story.' + f) : null),
+    getDisplayBox: (f) => refs.includes(f) ? id('sys_display.rm_story.' + f) : null,
+    getValue: (f) => plain[f] ? (id(plain[f]) ? id(plain[f]).value : '') : (refs.includes(f) ? id('rm_story.' + f).value : ''),
+    setValue: (f, v, d) => {
+      if (plain[f]) { if (id(plain[f])) id(plain[f]).value = v; return; }
+      if (refs.includes(f)) { id('rm_story.' + f).value = v; id('sys_display.rm_story.' + f).value = d || v; }
+    }
+  };
+  const values = () => ({ state: g_form.getValue('state'), pts: g_form.getValue('story_points'), sprint: g_form.getValue('sprint'),
+    theme: g_form.getValue('theme'), product: g_form.getValue('product'), project: g_form.getValue('project'),
+    enhancement: g_form.getValue('enhancement'), work_notes: g_form.getValue('work_notes') });
+  const save = () => fetch('/save/${num}', { method: 'POST', body: JSON.stringify(values()) });
+  id('sysverb_update_and_stay').onclick = () => save().then(() => location.reload());
+  id('sysverb_update').onclick = () => save().then(() => { ${opts.afterUpdate || "closePopup()"}; });
+  id('sysverb_delete').onclick = () => { if (confirm('Delete this record?')) fetch('/delete/${num}').then(() => closePopup()); };
+  function closePopup() { const m = window.parent.document.querySelector('.modal'); if (m) m.remove(); }
+</script></body></html>`;
+}
+
+// ---- board --------------------------------------------------------------------------
+function boardPage(db) {
+  const card = (n, r) => `<li id="${n}_id" class="h-card vtb-card card-wrapper${r.hidden ? " ng-hide" : ""}" aria-label="${esc(r.sd)}"
+    style="${r.hidden ? "display:none;" : ""}list-style:none;background:#fff;color:#333;margin:6px;padding:8px;font:14px Arial">
+    <h3 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Card: ${esc(r.sd)}</h3>
+    <div class="vtb-card-component-wrapper clearfix">
+      <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold">${esc(r.sd)}</div></div>
+      <div class="vtb-card-component-meta-wrapper" style="color:rgb(110,118,128);font-size:12px">
+        <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><span>KK</span></div>
+        <div class="sn-card-component sn-card-component_meta vtb-card-component_meta_last" style="text-align:right">
+          <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
+          <sn-time-ago class="sn-card-component-time" style="display:block"><time><span>2mo ago</span></time></sn-time-ago>
+        </div></div></div></li>`;
+  const cell = (lane) => `<li id="lane_${lane}" class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
+    <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
+    ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
+  return `<!doctype html><html><body style="margin:0;background:#2b4a55;font:14px Arial">
+<div class="sn-vtb" style="position:absolute;inset:0">
+  <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
+    `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
+    <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">2</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
+  <ul class="swim-lanes" style="padding:0;margin:0">
+    <li id="swim_lane_1" class="swim-lane-li" style="list-style:none"><div class="vtb-swim-lane-container">
+      <div class="swim-lane-header" style="background:#bdd;padding:6px"><div class="title" style="display:flex;gap:8px"><div class="vtb-swimlane-header-title"><label>BA 2026-10-05</label></div><span>4</span></div></div>
+      <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${cell("A")}${cell("B")}</ul></div></div></li>
+  </ul>
+</div>
+<script>
+  // A minimal jQuery: handlers bound with .on() are kept per element, as jQuery does, so
+  // $._data(el, 'events') and .triggerHandler() work like on the live board
+  (function () { const store = new WeakMap();
+    function $(el) { return {
+      on(type, fn) { const ev = store.get(el) || {}; (ev[type] = ev[type] || []).push(fn); store.set(el, ev);
+        el.addEventListener(type, (e) => fn({ type, target: e.target, currentTarget: el, originalEvent: e, preventDefault() { e.preventDefault(); }, stopPropagation() { e.stopPropagation(); } })); return this; },
+      triggerHandler(type) { ((store.get(el) || {})[type] || []).forEach((fn) => fn({ type, target: el, currentTarget: el, preventDefault() {}, stopPropagation() {} })); } }; }
+    $._data = (el) => store.get(el); $.Event = (type) => ({ type, preventDefault() {}, stopPropagation() {} });
+    window.jQuery = $; })();
+  window.quickViews = 0; window.formsOpened = 0;
+  function openStory(n) {
+    if (document.querySelector('.modal')) return;
+    window.formsOpened++;
+    const d = document.createElement('div');
+    d.innerHTML = '<div class="sn-dialog-classic-form vtb-classic-form-modal modal in" tabindex="-1" style="position:fixed;inset:0;z-index:1060">' +
+      '<div class="modal-dialog modal-lg" style="position:relative;width:900px;margin:30px auto 0"><div class="modal-content" style="background:#fff">' +
+      '<div class="modal-body"><div id="classic_form_container"><iframe id="classic_iframe" src="/story/' + n + '" style="width:100%;height:560px;border:0"></iframe></div></div></div></div></div>';
+    document.querySelector('.sn-vtb').appendChild(d.firstChild);
+    // focus trap, as ServiceNow's popup has
+    const m = document.querySelector('.modal');
+    document.addEventListener('focusin', (e) => { if (document.querySelector('.modal') && !m.contains(e.target)) m.focus(); });
+  }
+  document.querySelectorAll('li.vtb-card').forEach((c) => jQuery(c).on('click', () => { window.quickViews++; }));
+  document.querySelectorAll('a.open-record-button').forEach((a) => jQuery(a).on('click', (e) => {
+    if (e.originalEvent && !e.originalEvent.isTrusted) return;   // a simulated click doesn't open the form
+    e.preventDefault(); e.stopPropagation(); openStory(a.textContent.trim()); }));
+</script></body></html>`;
+}
+
+const topPage = `<!doctype html><html><body style="margin:0;background:#032d42">
+<div style="height:50px;color:#fff;padding:14px;font:18px Arial">ServiceNow (mock)</div>
+<iframe id="gsft_main" src="/$vtb.do" style="width:100%;height:calc(100vh - 50px);border:0"></iframe></body></html>`;
+
+// ---- API + routes ---------------------------------------------------------------------
+function attach(page, db, log) {
+  let next = 9000;
+  const allField = (v, d) => ({ value: v ?? "", display_value: d ?? v ?? "" });
+  const row = (n, r) => ({
+    sys_id: allField(`${n}_id`), number: allField(n), story_points: allField(r.pts),
+    state: allField(r.state, (STATES.find(([v]) => v === r.state) || [])[1]),
+    theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project),
+    enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
+    "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || "")
+  });
+  const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
+  return page.context().route(`${HOST}/**`, async (route) => {
+    const req = route.request(), u = new URL(req.url()), p = decodeURIComponent(u.pathname);
+    const json = (result, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(status === 200 ? { result } : { error: { message: "No Record found" } }) });
+    const html = (body) => route.fulfill({ contentType: "text/html", body });
+    if (p === "/top") return html(topPage);
+    if (p === "/$vtb.do") return html(boardPage(db));
+    if (p.startsWith("/story/")) { const n = p.split("/").pop(); return html(storyPage(n, db[n], { afterUpdate: db[n].copyOf ? `location.href='/story/${db[n].copyOf}'` : "closePopup()" })); }
+    if (p === "/rm_story.do") { const n = u.searchParams.get("sys_id").replace("_id", ""); return html(storyPage(n, db[n])); }
+    if (p.startsWith("/copy/")) {
+      const orig = p.split("/").pop(), num = `STRY000${next++}`;
+      db[num] = { ...db[orig], sd: `Copy of ${db[orig].sd}`, copyOf: orig };
+      log.copies.push(num);
+      return html(storyPage(num, db[num], { afterUpdate: `location.href='/story/${orig}'` }));
+    }
+    if (p.startsWith("/save/")) {
+      const n = p.split("/").pop(), v = JSON.parse(req.postData() || "{}");
+      Object.assign(db[n], { state: v.state, pts: v.pts, sprint: v.sprint, theme: v.theme, product: v.product, project: v.project, enhancement: v.enhancement });
+      if (v.work_notes) (db[n].notes = db[n].notes || []).push(v.work_notes);
+      return route.fulfill({ body: "ok" });
+    }
+    if (p.startsWith("/delete/")) { db[p.split("/").pop()].deleted = true; return route.fulfill({ body: "ok" }); }
+    // Table API
+    if (p === "/api/now/table/rm_story" && req.method() === "GET") {
+      const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
+      return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => row(n, db[n])));
+    }
+    if (p.startsWith("/api/now/table/rm_story/")) {
+      const n = p.split("/").pop().replace("_id", "");
+      if (!db[n] || db[n].deleted) return json(null, 404);
+      if (req.method() === "PATCH") {
+        const body = JSON.parse(req.postData() || "{}");
+        log.patches.push({ n, body });
+        if (body.story_points !== undefined) db[n].pts = body.story_points;
+        if (body.work_notes) (db[n].notes = db[n].notes || []).push(body.work_notes);
+        return json({});
+      }
+      const r = row(n, db[n]);
+      return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
+    }
+    if (p === "/api/now/table/rm_sprint/S1") return json(SPRINTS.S1);
+    if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
+    if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});
+    return route.fulfill({ status: 404, body: "not mocked: " + p });
+  });
+}
+
+module.exports = { HOST, seedDb, attach, SPRINTS };

@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.7.2";
+  const VERSION = "3.8.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -66,6 +66,13 @@
   const KEY_LAST_AUTO = "sn_spm_last_auto";  // last auto-click, all tabs
   const TAG = "[Sprint Plan Mode]";
   const log = (...a) => console.info(TAG, ...a);
+  // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
+  const warned = new Set();
+  const warnOnce = (key, msg) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    console.warn(TAG, `${msg} (v${VERSION}; switch the affected part off in ⚙ if it looks wrong)`);
+  };
 
   log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
 
@@ -131,31 +138,26 @@
   const setWf = (wf) => sessionStorage.setItem(KEY_WF, JSON.stringify({ ...wf, ts: Date.now() }));
   const resetWf = () => setWf({ step: "IDLE" });
 
-  // Stories already copied (guards against duplicate copies, even across reloads and tabs)
-  // Also mirrored in a cookie, so a localStorage wipe can't re-enable a duplicate copy
+  // Stories already copied (guards against duplicate copies, even across reloads and tabs).
+  // Kept in localStorage only. Before v3.8 it was mirrored in a cookie with the story numbers,
+  // which was sent to the instance with every request; that cookie is deleted here.
+  if (/(?:^|;\s*)sn_spm_copied=/.test(document.cookie)) {
+    document.cookie = "sn_spm_copied=; path=/; max-age=0; SameSite=Lax; Secure";
+  }
   const getCopied = () => {
-    try {
-      const ls = localStorage.getItem(KEY_COPIED);
-      if (ls) return JSON.parse(ls) || {};
-      const m = document.cookie.match(/(?:^|;\s*)sn_spm_copied=([^;]*)/);
-      return m ? JSON.parse(decodeURIComponent(m[1])) || {} : {};
-    } catch { return {}; }
+    try { return JSON.parse(localStorage.getItem(KEY_COPIED)) || {}; } catch { return {}; }
   };
   const markCopied = (num) => {
     const c = getCopied();
     const now = Date.now();
     for (const k of Object.keys(c)) if (now - c[k] > CFG.copyGuardMs) delete c[k];
     c[num] = now;
-    const json = JSON.stringify(c);
-    localStorage.setItem(KEY_COPIED, json);
-    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
   };
   const unmarkCopied = (num) => {
     const c = getCopied();
     delete c[num];
-    const json = JSON.stringify(c);
-    localStorage.setItem(KEY_COPIED, json);
-    document.cookie = `sn_spm_copied=${encodeURIComponent(json)}; path=/; max-age=${Math.ceil(CFG.copyGuardMs / 1000)}; SameSite=Lax; Secure`;
+    localStorage.setItem(KEY_COPIED, JSON.stringify(c));
   };
   const copiedAt = (num) => {
     const t = getCopied()[num];
@@ -174,7 +176,8 @@
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
     { key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
-    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
+    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true },
+    { key: "auditNote", label: "Mark rollovers in Work notes", hint: "Adds a one-line [Sprint Plan Mode] note to the copy and the original when you save them", def: true }
   ];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
@@ -841,7 +844,10 @@
   };
   const addSplit = (role, other) => {
     const place = placePopups(ROLE[role].side);
-    if (!place) return;   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+    if (!place) {   // not in a ServiceNow popup (e.g. a full-page form): nothing to place
+      if (window.frameElement) warnOnce("popup", "Story popup (.modal-dialog / role=dialog) not found; side-by-side view skipped");
+      return;
+    }
     const { pd } = place;
     refDoc = pd;
     ensureStyles(pd);
@@ -1014,7 +1020,7 @@
       banner(`your notes couldn't be saved (${err.message}), so nothing was saved. Try Update again.`);
       return false;
     }
-    logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+    logEvent(`${num} work note added (${note.length} characters)`);
     noteBox.value = "";
     return true;
   };
@@ -1031,6 +1037,17 @@
   };
   const NOTES_LABEL = "Notes on progress or actions taken";
   const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
+  // F5 (IT review): mark script-assisted rollovers in the story's own Work notes, so they're
+  // visible on the server. Set just before ServiceNow saves (from the Save/Update click), once.
+  const addAuditNote = (num, text) => {
+    if (!settings().auditNote) return;
+    if (!notesControl()) { warnOnce("audit-notes", `${num}: no Work notes field on this form, so the rollover marker wasn't added`); return; }
+    const cur = String(gf().getValue(CFG.notesField) || "");
+    if (cur.includes("[Sprint Plan Mode")) return;
+    const marker = `[Sprint Plan Mode v${VERSION}] ${text}`;
+    try { gf().setValue(CFG.notesField, cur.trim() ? `${cur.trim()}\n\n${marker}` : marker); } catch { return; }
+    logEvent(`${num} rollover marker added to Work notes`, `audit:${num}`);
+  };
 
   // Label bar for this form; role = what THIS form is; other = the reference panel's story
   const showStory = (role, num, sd, other) => {
@@ -1083,6 +1100,7 @@
       return;
     }
     if (noteBox || Date.now() - copyNotes.since < 6000) return;
+    warnOnce("notes", "Work notes field not found on the copy; showing the fallback notes box");
     {
         // Still no Work notes on this form view: offer a box that is saved as a work note on Update
         const { num, card } = copyNotes;
@@ -1176,6 +1194,7 @@
         if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
         const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
         const pts = gf().getValue(CFG.pointsField) || "";
+        addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on a copy.`);
         setWf({ ...w, origDone: true });
         logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
       }, { capture: true });
@@ -1379,13 +1398,19 @@
     // jQuery click handler that opens the quick view. A simulated click bubbles up to the card, so
     // instead run only the link's own handler; never a click the card can see.
     const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
-    if (!openRecordLink(link)) link.click();   // last resort (no jQuery/Angular on this page)
+    if (!openRecordLink(link)) {   // last resort (no jQuery/Angular on this page)
+      warnOnce("open-link", "Couldn't run the STRY number link's own handler (jQuery/ng-click); fell back to a click, which may open the quick view");
+      link.click();
+    }
   };
 
   const boardCards = () => {
     if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
     ensureStyles();
     const cards = findCards();
+    if (cards.length && !cards.some((c) => c.card.matches("li.vtb-card"))) {
+      warnOnce("cards", "Board cards aren't li.vtb-card any more; badges, icons and subheaders may be placed wrongly");
+    }
     const unknown = cards.map((c) => c.num).filter((n) => !cardInfo[n]);
     if (unknown.length && !cardFetching) fetchCardInfo([...new Set(unknown)]);
     else if (Date.now() - cardFetchAt > 20000 && cards.length) fetchCardInfo([...new Set(cards.map((c) => c.num))]);
@@ -1472,7 +1497,10 @@
   };
   const compactFooter = (card) => {
     const meta = card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta) return;
+    if (!meta) {
+      if (settings().compactFooter) warnOnce("footer", "Card footer (.vtb-card-component-meta-wrapper) not found; one-line footer skipped");
+      return;
+    }
     if (!settings().compactFooter) { if (card.querySelector("[data-spm-orig-css]")) restoreCss(card); return; }
     const last = meta.querySelector(".vtb-card-component_meta_last");
     // Row direction is forced: the board lays these sections out as columns
@@ -1536,6 +1564,7 @@
     const text = settings().enhTitle ? (info.enhancementText || "").trim() : "";
     if (!text) { existing?.remove(); return; }
     const title = cardTitleBlock(card);
+    if (!title) warnOnce("card-title", "Card title not found (aria-label / .vtb-card-component-wrapper); Enhancement subheader skipped");
     if (!title) return;
     let sub = existing;
     if (!sub || sub.previousElementSibling !== title) {
@@ -1662,7 +1691,11 @@
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
     if (!settings().totals) { document.querySelectorAll(".spm-total").forEach((n) => n.remove()); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
-    if (!swimlanes.length) return;
+    if (!swimlanes.length) {
+      if (document.querySelector("li.vtb-card")) warnOnce("totals", "Swimlanes (li.swim-lane-li) not found; point totals skipped");
+      return;
+    }
+    if (!document.querySelector("li.v-lane-header-item")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
     ensureStyles();
     const colTotals = {};
     for (const sl of swimlanes) {
@@ -1736,7 +1769,7 @@
           clearInterval(countdown);
           markCopied(num);
           setWf({ step: "COPY_OPEN", orig: num, origId: recordId(), origSd: sd });
-          logEvent(`Copy Story clicked on ${num}${sd ? ` "${sd}"` : ""}`);
+          logEvent(`Copy Story clicked on ${num}`);
           banner("wait for ServiceNow to open the copy.");
         }, { capture: true, once: true });
       };
@@ -1796,8 +1829,7 @@
         });
         return;
       }
-      const copySd = gf().getValue("short_description") || "";
-      logEvent(`${wf.orig} copied → ${num}${copySd ? ` "${copySd}"` : ""}`, `copied:${num}`);
+      logEvent(`${wf.orig} copied → ${num}`, `copied:${num}`);
       const st = setClosedState();
       if (st && st.from !== st.to) logEvent(`${num} state changed from ${st.from} to ${st.to} (not saved yet)`, `state:${num}`);
       showStory("COPY", num, gf().getValue("short_description") || "",
@@ -1811,7 +1843,8 @@
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
-          if (note) logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
+          if (note) logEvent(`${num} work note added (${note.length} characters)`);
+          addAuditNote(num, `Copy of ${wf.orig}, closed as the work done this sprint.`);
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
           const copyFields = readSyncFields();
           sessionStorage.removeItem(KEY_COPY_PTS);
@@ -1875,6 +1908,7 @@
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
+          addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on ${wf.copy || "a copy"}.`);
           logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
           resetWf();
         }, { capture: true, once: true });
