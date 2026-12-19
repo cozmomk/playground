@@ -31,6 +31,8 @@ A status box at the bottom-left of the page (not inside the popups) shows:
 
 Saving the original on the right and then updating the copy finishes the story in one go. If you update the copy without saving the original, the original reopens on its own for the sprint change, as before. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely.
 
+**Copy → original for empty fields:** when you fill in **Theme**, **Product**, **Enhancement** or **Project** on the copy and that field is empty on the original, it is filled in on the original too (highlighted yellow, logged, not saved until you Save/Update). A value already on the original is never overwritten, and once you change a filled-in field on the original by hand it is left alone. If the original reopens after the copy's Update instead, its empty fields are filled the same way. Configured with `syncToOriginal`.
+
 **Deleting the copy:** if you delete the copy while both popups are up, ServiceNow closes its popup; the script checks that the copy is really gone and reopens the original on its own (where ServiceNow's popup usually sits), labelled, with **✕ Close**. The original can then be copied again. Changes the script had made to it but you hadn't saved are dropped; if you had already saved it with the next sprint, the popup says so, so you can change Sprint back if the story isn't rolling over. Cancelling the delete changes nothing.
 
 **Condensed view:** both popups show only the fields in `condensedFields` (the Scrum view's main fields), with **Work notes** and **Enhancement** moved up right under Description so nothing important is hidden in other tabs. Work notes is found from its own input and label (on this form it sits in the Notes tab's activity area, and it can load a moment after the form), and is moved with its **Post** button once it appears.
@@ -90,6 +92,7 @@ Edit the `CFG` block at the top of `content.js` (or of the installed userscript 
 | `boardCards` | `true` | Points badge and ⇥ Copy to next sprint on board cards |
 | `noRolloverStates` | `/complete\|closed\|cancel/i` | States where ⇥ is hidden |
 | `boardTotals` | `true` | Point totals per column, swimlane and cell (visible cards only) |
+| `syncToOriginal` | `theme`, `product`, `enhancement`, `project` | Copied to the original when its field is empty |
 | `cardMissingFields` | Enhancement (E), Theme (T), Product (P) | Fields flagged with an icon on board cards when empty |
 | `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
 | `notesField` | `work_notes` | Field used for the copy's notes on progress |

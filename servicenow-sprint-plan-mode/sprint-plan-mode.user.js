@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.4.1
+// @version      3.5.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.4.1";
+  const VERSION = "3.5.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -63,6 +63,8 @@
     boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
+    // Filled in on the original from the copy, but only where the original's field is empty
+    syncToOriginal: ["theme", "product", "enhancement", "project"],
     cardMissingFields: [
       { field: "enhancement", label: "Enhancement", icon: "E" },
       { field: "theme", label: "Theme", icon: "T" },
@@ -1118,6 +1120,49 @@
   // its Points follow the copy's. Its Save button keeps the popup open (Update acts as Save).
   // Once it is saved there, the copy's Update finishes the rollover without moving it again.
   const KEY_COPY_PTS = "sn_spm_copy_points";
+  const KEY_COPY_FIELDS = "sn_spm_copy_fields";   // the copy's CFG.syncToOriginal values
+
+  // Field values (with display values for reference fields) of the form in this frame
+  const readSyncFields = () => {
+    const g = gf(), out = {};
+    for (const f of CFG.syncToOriginal) {
+      try {
+        const value = String(g.getValue(f) || "");
+        const box = g.getDisplayBox && g.getDisplayBox(f);
+        out[f] = { value, display: (box && box.value) || value };
+      } catch {}
+    }
+    return out;
+  };
+  // Fill the original's empty fields from the copy. A field is only ever filled if it was empty
+  // when the original opened here, and is left alone once someone changes it by hand.
+  let origEmpty = null;
+  const lastSynced = {};
+  const fillFromCopy = (num, copy) => {
+    const g = gf();
+    if (!origEmpty) {
+      origEmpty = {};
+      for (const f of CFG.syncToOriginal) { try { origEmpty[f] = !String(g.getValue(f) || "").trim(); } catch {} }
+    }
+    for (const f of CFG.syncToOriginal) {
+      const c = copy && copy[f];
+      if (!origEmpty[f] || !c || !c.value) continue;
+      let cur = "";
+      try { cur = String(g.getValue(f) || ""); } catch { continue; }
+      if (cur === c.value) continue;
+      if (cur && cur !== lastSynced[f]) continue;   // changed by hand on the original: leave it
+      try {
+        const box = g.getDisplayBox && g.getDisplayBox(f);   // reference field: pass its display value too
+        box ? g.setValue(f, c.value, c.display) : g.setValue(f, c.value);
+      } catch { continue; }
+      lastSynced[f] = c.value;
+      highlight((g.getDisplayBox && g.getDisplayBox(f)) || g.getControl(f), "yellow");
+      let label = f;
+      try { label = (g.getLabelOf(f) || f).trim(); } catch {}
+      logEvent(`${num} ${label} set to ${c.display} from the copy (it was empty; not saved yet)`, `fill:${num}:${f}:${c.value}`);
+    }
+  };
+
   let refHandled = null;
   let lastSyncedPts = null;
   const refFrameStep = (num) => {
@@ -1130,6 +1175,7 @@
         highlight(gf().getControl(CFG.pointsField), "yellow");
         lastSyncedPts = copyPts;
       }
+      try { fillFromCopy(num, JSON.parse(sessionStorage.getItem(KEY_COPY_FIELDS) || "{}")); } catch {}
     }
     if (refHandled === num) return;
     refHandled = num;
@@ -1177,6 +1223,7 @@
     const wf = getWf();
     if (wf.step !== "COPY_OPEN" || storyNumber() === wf.orig) return;
     sessionStorage.setItem(KEY_COPY_PTS, String(gf().getValue(CFG.pointsField) || ""));
+    sessionStorage.setItem(KEY_COPY_FIELDS, JSON.stringify(readSyncFields()));
     if (wf.origDone && !copyFollowUpDone) {
       copyFollowUpDone = true;
       banner(`click Update (yellow) on the COPY (left) to save and close it. That finishes ${wf.orig}.`);
@@ -1671,14 +1718,16 @@
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
           if (note) logEvent(`${num} work note added: "${note.length > 90 ? note.slice(0, 90) + "…" : note}"`);
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
+          const copyFields = readSyncFields();
           sessionStorage.removeItem(KEY_COPY_PTS);
+          sessionStorage.removeItem(KEY_COPY_FIELDS);
           if (getWf().origDone) {
             logEvent(`Rollover of ${wf.orig} done`, `done:${wf.orig}`);
             resetWf();
             return;
           }
           setWf({ step: "ROLLOVER", orig: wf.orig, origId: wf.origId, origSd: wf.origSd,
-            copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points });
+            copy: num, copyId: recordId(), copySd: gf().getValue("short_description") || "", points, copyFields });
         }, { capture: true, once: true });
       }
       for (const del of document.querySelectorAll("#sysverb_delete, #sysverb_delete_bottom")) {
@@ -1722,6 +1771,7 @@
           logEvent(`${num} points changed from ${oldPts || "(empty)"} to ${wf.points} to match ${wf.copy || "the copy"} (not saved yet)`, `pts:${num}:${wf.points}`);
         }
       }
+      fillFromCopy(num, wf.copyFields);   // empty Theme / Product / … filled from the copy
       showStory("ORIGINAL", num, gf().getValue("short_description") || "",
         { role: "COPY", num: wf.copy, sd: wf.copySd, id: wf.copyId });
       const upd = updateButton();
