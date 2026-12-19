@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.10.0**
+Current version: **3.11.0**
 
 ---
 
@@ -86,7 +86,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.10.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.11.0 loaded in …`.
 
 ---
 
@@ -121,7 +121,6 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | **Board columns and swimlanes** | Point totals | on |
 | **Story form** (while rolling a story over) | Side-by-side copy and original | on |
 | | Condensed story form | on |
-| | Mark rollovers in Work notes | on |
 
 Further options are in the `CFG` block at the top of `content.js`, or of the installed userscript (an update overwrites edits there):
 
@@ -144,7 +143,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.10.0 code; line numbers refer to `content.js`.
+Verified against the v3.11.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -157,7 +156,7 @@ Verified against the v3.10.0 code; line numbers refer to `content.js`.
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
 
-**Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. So does the audit marker: with **Mark rollovers in Work notes** on (the default), a line such as `[Sprint Plan Mode v3.10.0] Copy of STRY0012345, closed as the work done this sprint.` is added to the Work notes of the copy and of the original (line 1065), so a rollover can be told apart from a manual edit in the record's history. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
+**Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
 **Stored in the browser:**
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
@@ -216,7 +215,7 @@ Verified against the v3.10.0 code; line numbers refer to `content.js`.
 - **Depends on ServiceNow's page structure** (class names such as `li.vtb-card`, `div.modal-dialog` and `vtb-card-component_meta_last`) and on internals (`openClassicFormDialog` via the number link's `ng-click`, and jQuery's event data). A ServiceNow upgrade can break parts of it; most parts then simply don't show.
 - **Tested against mocks, not a live instance.** The test suite uses mock pages, so it can't catch ServiceNow changing its own markup; several past issues were only found on the live board (see the history below).
 - **The one-line card footer is off by default** until it's confirmed on the live board.
-- **Audit trail:** changes are recorded under the user's name. The Work notes marker shows the script assisted, but only if **Mark rollovers in Work notes** stays on and the user doesn't delete the line before saving.
+- **Audit trail:** changes are recorded by ServiceNow's own history under the user's name. Nothing marks that the script assisted (the Work notes marker added in v3.8.0 was removed in v3.11.0).
 
 ---
 
@@ -226,6 +225,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.11.0 | Removed the Work notes rollover marker and its setting: ServiceNow's own history already records the copy and the sprint change |
 | 3.10.0 | Settings panel grouped into sections by where they apply: board cards, board columns and swimlanes, story form |
 | 3.9.1 | Security: ⇥ only acts on an `ng-click` that is exactly `openClassicFormDialog($event)`, calling that function directly instead of evaluating the attribute |
 | 3.9.0 | ⇥ moved to the card's top-right corner, shown on hover; Project name under the Enhancement on cards with a Project; Enhancement tooltip without the "Enhancement" prefix |

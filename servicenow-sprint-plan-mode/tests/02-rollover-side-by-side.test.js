@@ -1,6 +1,6 @@
 // The main flow: ⇥ on a card → one copy → copy (left) and original (right) side by side →
 // points follow → Save original → Update copy. Also checks the IT-review fixes:
-// F5 rollover marker in Work notes, F7 history without story text and no story-number cookie.
+// no extra Work notes from the script (the marker was removed in v3.11.0), F7 history without story text and no story-number cookie.
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
@@ -38,14 +38,14 @@ module.exports = async (check) => {
     await h.ref().click("#sysverb_update_and_stay");
     await h.until(() => h.db.STRY0000001.sprint === "S2", 6000, "original saved");
     check("original saved with the next sprint and the copy's points", h.db.STRY0000001.sprint === "S2" && h.db.STRY0000001.pts === "8", h.db.STRY0000001);
-    check("F5: rollover marker added to the original's Work notes", (h.db.STRY0000001.notes || []).some((n) => n.includes("[Sprint Plan Mode")), h.db.STRY0000001.notes);
+    check("nothing added to the original's Work notes by the script", !(h.db.STRY0000001.notes || []).some((n) => n.includes("[Sprint Plan Mode")), h.db.STRY0000001.notes);
 
     await h.main().click("#sysverb_update");
     await h.until(() => h.db[copy].state === "3", 6000, "copy saved");
     check("copy saved as Complete with 8 points", h.db[copy].state === "3" && h.db[copy].pts === "8", h.db[copy]);
     const copyNotes = (h.db[copy].notes || []).join("\n");
     check("copy's own work note kept", copyNotes.includes("Built the API; UI tests remain"), copyNotes);
-    check("F5: rollover marker added to the copy's Work notes", copyNotes.includes("[Sprint Plan Mode") && copyNotes.includes("STRY0000001"), copyNotes);
+    check("nothing added to the copy's Work notes by the script", !copyNotes.includes("[Sprint Plan Mode"), copyNotes);
 
     await h.wait(1500);
     const wf = await h.page.evaluate(() => JSON.parse(sessionStorage.getItem("sn_spm_workflow")).step);

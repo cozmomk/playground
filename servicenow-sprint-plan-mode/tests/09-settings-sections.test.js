@@ -20,7 +20,7 @@ module.exports = async (check) => {
     const want = [
       { section: "cards", keys: ["points", "sizeBar", "capacity", "enhTitle", "projectOnCards", "missing", "compactFooter", "rollover"] },
       { section: "lanes", keys: ["totals"] },
-      { section: "form", keys: ["sideBySide", "condensed", "auditNote"] }];
+      { section: "form", keys: ["sideBySide", "condensed"] }];
     check("three sections in order: board cards, columns and swimlanes, story form",
       JSON.stringify(layout.map((l) => l.section)) === JSON.stringify(want.map((w) => w.section)), layout);
     check("each option sits under the section where it applies, capacity under the size bar",
