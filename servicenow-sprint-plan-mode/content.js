@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.7.1";
+  const VERSION = "3.7.2";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -168,7 +168,7 @@
   const SETTINGS = [
     { key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
-    { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: true },
+    { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
     { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
@@ -212,6 +212,7 @@
       .sn-spm-missing{outline:2px solid ${C.red} !important;outline-offset:1px;background-color:#fdecea !important}
       .spm-ui{font-family:${FONT};font-size:13px;color:${C.text};line-height:1.35;box-sizing:border-box}
       .spm-ui *{box-sizing:border-box}
+      .spm-ui.spm-card-tools,.spm-ui.spm-total,.spm-ui.spm-enh-sub{font-size:inherit;font-family:inherit;line-height:inherit;color:inherit}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
         box-shadow:0 1px 3px rgba(3,45,66,.12)}
       .spm-head{display:flex;align-items:center;gap:10px;padding:8px 12px}
@@ -1292,8 +1293,8 @@
     if (bar) {
       const color = share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor";
       pill.append(
-        mk(document, "span", "", "position:absolute;left:0;right:0;bottom:0;height:3px;background:currentColor;opacity:.12"),
-        mk(document, "span", "", `position:absolute;left:0;bottom:0;height:3px;width:${Math.min(100, Math.max(share, 3))}%;` +
+        mk(document, "span", "", "position:absolute;left:0;right:0;bottom:0;height:.22em;background:currentColor;opacity:.12"),
+        mk(document, "span", "", `position:absolute;left:0;bottom:0;height:.22em;width:${Math.min(100, Math.max(share, 3))}%;` +
           `background:${color};opacity:${color === "currentColor" ? 0.55 : 1}`));
     }
     pill.title = busy ? "Saving…" : has
@@ -1399,23 +1400,23 @@
       for (const extra of siblings) if (extra !== tools) extra.remove();
       if (!tools || tools.dataset.num !== num || tools.dataset.inst !== INSTANCE) {
         tools?.remove();
-        tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:4px;margin-right:6px;vertical-align:middle");
+        tools = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.3em;margin-right:.45em;vertical-align:middle");
         tools.className = "spm-ui spm-card-tools";
         tools.dataset.num = num;
         tools.dataset.inst = INSTANCE;
         stopCardEvents(tools);
-        const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:46px;" +
-          "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:10px;" +
-          "padding:0 7px 2px;font-size:12px;line-height:16px;color:inherit;background:transparent;cursor:text;white-space:nowrap");
+        const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:3.8em;" +
+          "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
+          "padding:0 .6em .15em;font-size:1em;line-height:1.35;color:inherit;background:transparent;cursor:text;white-space:nowrap");
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         const go = smallButton("⇥", () => startRollover(num, leaf), document);
         go.className = "spm-btn spm-roll";
         go.title = "Copy to next sprint: opens this card and starts the rollover side by side";
-        go.style.cssText = "padding:0 6px;font-size:13px;line-height:18px;color:inherit;background:transparent;" +
-          "border:1px solid currentColor;border-radius:3px;opacity:.8;cursor:pointer";
-        const miss = mk(document, "span", "", "display:inline-flex;gap:2px");
+        go.style.cssText = "padding:0 .45em;font-size:.9em;line-height:1.35;color:inherit;background:transparent;" +
+          "border:1px solid currentColor;border-radius:.25em;opacity:.8;cursor:pointer";
+        const miss = mk(document, "span", "", "display:inline-flex;gap:.15em");
         miss.className = "spm-miss";
         tools.append(miss, pill, go);
         leaf.before(tools);
@@ -1430,7 +1431,7 @@
           miss.dataset.key = key;
           miss.replaceChildren(...list.map((m) => {
             const i = mk(document, "span", m.icon, "display:inline-flex;align-items:center;justify-content:center;" +
-              `width:15px;height:15px;border-radius:50%;background:${C.red};color:#fff;font:700 9px ${FONT};cursor:help`);
+              `width:1.65em;height:1.65em;border-radius:50%;background:${C.red};color:#fff;font:700 .68em ${FONT};cursor:help`);
             i.title = `Missing ${m.label}`;
             return i;
           }));
@@ -1476,24 +1477,30 @@
     const last = meta.querySelector(".vtb-card-component_meta_last");
     // Row direction is forced: the board lays these sections out as columns
     setCss(meta, "display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
-      "align-items:center !important;gap:6px;min-width:0");
+      "align-items:center !important;gap:.45em;min-width:0");
     for (const part of meta.children) {
       if (part === last) continue;
       setCss(part, "flex:0 0 auto;float:none;margin-top:0;margin-bottom:0");
     }
     if (!last) return;
     setCss(last, "margin-left:auto !important;display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
-      "align-items:center !important;justify-content:flex-end !important;gap:6px;flex:1 1 auto;min-width:0;float:none;" +
+      "align-items:center !important;justify-content:flex-end !important;gap:.45em;flex:1 1 auto;min-width:0;float:none;" +
       "white-space:nowrap;text-align:right;margin-top:0;margin-bottom:0");
     for (const part of last.children) {
-      if (part.classList.contains("spm-card-tools")) { setCss(part, "flex:0 0 auto;margin:0 !important;align-self:center !important"); continue; }
+      if (part.classList.contains("spm-card-tools")) {
+        setCss(part, "flex:0 0 auto;width:auto !important;margin:0 !important;align-self:center !important");
+        continue;
+      }
       if (part.matches("a.open-record-button, a.sn-card-component-detail")) {
-        setCss(part, "flex:0 0 auto;display:inline;float:none;margin:0 !important;align-self:center !important");
+        // On the board this link is a full-width block (width:100%), which pushed the points onto the
+        // avatar and squeezed the age to nothing: size it to its text
+        setCss(part, "flex:0 0 auto !important;width:auto !important;max-width:none !important;display:inline;float:none;" +
+          "margin:0 !important;align-self:center !important");
         continue;
       }
       // the age ("2mo ago"): the one part allowed to shrink, with an ellipsis
-      setCss(part, "flex:0 1 auto;min-width:0;display:block;float:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" +
-        "margin:0 !important;align-self:center !important;text-align:right");
+      setCss(part, "flex:0 1 auto !important;width:auto !important;min-width:0;display:block;float:none;overflow:hidden;" +
+        "text-overflow:ellipsis;white-space:nowrap;margin:0 !important;align-self:center !important;text-align:right");
     }
   };
 
@@ -1538,7 +1545,7 @@
       title.after(sub);
     }
     const color = getComputedStyle(numberLeaf).color;
-    const css = `color:${color};font-size:12px;font-weight:400;line-height:16px;margin-top:2px;` +
+    const css = `color:${color};font-size:.85em;font-weight:400;line-height:1.3;margin-top:.15em;` +
       "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
     if (sub.dataset.css !== css) { sub.style.cssText = css; sub.dataset.css = css; }
     if (sub.textContent !== text) sub.textContent = text;
@@ -1580,8 +1587,8 @@
   };
   const pillCss = () => {
     const s = cardSurface();
-    return `display:inline-block;background:${s.bg};color:${s.color};font:600 12px ${s.font};line-height:16px;` +
-      `padding:1px 9px;border-radius:10px;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
+    return `display:inline-block;background:${s.bg};color:${s.color};font:600 .85em ${s.font};line-height:1.35;` +
+      `padding:.08em .7em;border-radius:1em;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
   };
   const styleIf = (n, css) => { if (n.dataset.css !== css) { n.style.cssText = css; n.dataset.css = css; } };
   const fillPill = (pill, kind, value, title) => {
@@ -1599,7 +1606,7 @@
       t.appendChild(mk(document, "span"));
       cell.prepend(t);
     }
-    styleIf(t, "display:flex;justify-content:flex-end;padding:4px 6px 0");
+    styleIf(t, "display:flex;justify-content:flex-end;padding:.3em .45em 0");
     styleIf(t.firstElementChild, pillCss());
     fillPill(t.firstElementChild, "cell", value, title);
   };
@@ -1616,7 +1623,7 @@
       stopCardEvents(t);
       anchor.after(t);
     }
-    styleIf(t, pillCss() + ";margin-left:8px;vertical-align:middle");
+    styleIf(t, pillCss() + ";margin-left:.6em;vertical-align:middle");
     fillPill(t, "lane", value, title);
   };
   // Column header: a pill placed just after the count and centred vertically in the header,
@@ -1633,8 +1640,9 @@
       header.appendChild(t);
     }
     const hr = header.getBoundingClientRect(), cr = countEl.getBoundingClientRect();
-    const left = Math.round(cr.right - hr.left + 10);
-    styleIf(t, pillCss() + `;position:absolute;top:50%;left:${left}px;transform:translateY(-50%)`);
+    // measured live from where the count is now, plus a gap relative to the header's text size
+    const left = Math.round(cr.right - hr.left);
+    styleIf(t, pillCss() + `;position:absolute;top:50%;left:calc(${left}px + .7em);transform:translateY(-50%)`);
     fillPill(t, "col", value, title);
   };
   // Put header totals after the header's own count ("Draft 27 Σ 120 pts"): skip past numeric
