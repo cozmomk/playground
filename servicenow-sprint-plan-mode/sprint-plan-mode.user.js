@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.6.1
+// @version      3.7.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.6.1";
+  const VERSION = "3.7.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -185,6 +185,7 @@
   const SETTINGS = [
     { key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: true },
     { key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
@@ -1465,6 +1466,44 @@
         go.disabled = !show;
       }
       enhancementSubheader(card, leaf, info);
+      compactFooter(card);
+    }
+  };
+
+  // One-line card footer: the board's meta section (avatar · checklist · [our tools] STRY number · age)
+  // laid out as a single row. Only layout properties are set, and each element's own inline style is
+  // kept so it can be put back exactly when the setting is turned off.
+  const setCss = (n, css) => {
+    if (!n) return;
+    if (n.dataset.spmOrigCss === undefined) n.dataset.spmOrigCss = n.getAttribute("style") || "";
+    const full = n.dataset.spmOrigCss + ";" + css;
+    if (n.dataset.spmCss !== full) { n.setAttribute("style", full); n.dataset.spmCss = full; }
+  };
+  const restoreCss = (root) => {
+    for (const n of root.querySelectorAll("[data-spm-orig-css]")) {
+      n.dataset.spmOrigCss ? n.setAttribute("style", n.dataset.spmOrigCss) : n.removeAttribute("style");
+      delete n.dataset.spmOrigCss;
+      delete n.dataset.spmCss;
+    }
+  };
+  const compactFooter = (card) => {
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (!meta) return;
+    if (!settings().compactFooter) { if (card.querySelector("[data-spm-orig-css]")) restoreCss(card); return; }
+    const last = meta.querySelector(".vtb-card-component_meta_last");
+    setCss(meta, "display:flex !important;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0");
+    for (const part of meta.children) {
+      if (part === last) continue;
+      setCss(part, "flex:0 0 auto;float:none;margin-top:0;margin-bottom:0");
+    }
+    if (!last) return;
+    setCss(last, "margin-left:auto;display:flex !important;align-items:center;justify-content:flex-end;gap:6px;" +
+      "flex:1 1 auto;min-width:0;float:none;white-space:nowrap;text-align:right;margin-top:0;margin-bottom:0");
+    for (const part of last.children) {
+      if (part.classList.contains("spm-card-tools")) { setCss(part, "flex:0 0 auto;margin-right:0"); continue; }
+      if (part.matches("a.open-record-button, a.sn-card-component-detail")) { setCss(part, "flex:0 0 auto;display:inline;float:none"); continue; }
+      // the age ("2mo ago"): the one part allowed to shrink, with an ellipsis
+      setCss(part, "flex:0 1 auto;min-width:0;display:block;float:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap");
     }
   };
 
@@ -1649,7 +1688,10 @@
     }
   };
 
-  const removeCardTools = () => document.querySelectorAll(".spm-card-tools, .spm-enh-sub").forEach((n) => n.remove());
+  const removeCardTools = () => {
+    document.querySelectorAll(".spm-card-tools, .spm-enh-sub").forEach((n) => n.remove());
+    restoreCss(document);
+  };
 
   // In the story form: was this story sent here by the board's "Copy to next sprint"?
   const takeAutoCopy = (num) => {
