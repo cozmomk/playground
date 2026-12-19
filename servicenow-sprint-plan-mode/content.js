@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.3.1";
+  const VERSION = "3.4.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -159,6 +159,36 @@
     const t = getCopied()[num];
     return t && Date.now() - t < CFG.copyGuardMs ? t : 0;
   };
+
+  // ---- Settings (gear next to the Sprint Plan Mode button) --------------------------
+  // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
+  const KEY_SETTINGS = "sn_spm_settings";
+  const SETTINGS = [
+    { key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
+    { key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
+    { key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
+    { key: "rollover", label: "Copy to next sprint (⇥)", hint: "On cards, while Sprint Plan Mode is on", def: true },
+    { key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
+    { key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
+  ];
+  let settingsCache = null, settingsAt = 0;
+  const settings = () => {
+    if (!settingsCache || Date.now() - settingsAt > 400) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem(KEY_SETTINGS)) || {}; } catch {}
+      settingsCache = { capacity: 80, ...Object.fromEntries(SETTINGS.map((d) => [d.key, d.def])), ...saved };
+      settingsAt = Date.now();
+    }
+    return settingsCache;
+  };
+  const setSetting = (key, value) => {
+    const next = { ...settings(), [key]: value };
+    localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
+    settingsCache = next;
+    settingsAt = Date.now();
+  };
+  const capacity = () => Math.max(1, Number(settings().capacity) || 80);
 
   // ---- UI helpers ----------------------------------------------------------
   // Styling follows ServiceNow's own look: Source Sans Pro, white cards, thin grey borders,
@@ -393,23 +423,63 @@
   };
 
   // Floating toggle: top frame only
+  const openSettings = () => {
+    const open = document.getElementById("sn-spm-settings");
+    if (open) { open.remove(); return; }
+    ensureStyles();
+    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px");
+    panel.id = "sn-spm-settings";
+    panel.className = "spm-ui spm-box";
+    const head = el("div", "", "display:flex;align-items:center;margin-bottom:8px");
+    head.append(el("b", "Sprint Plan Mode settings", "flex:1;font-size:14px"), smallButton("✕", () => panel.remove()));
+    panel.appendChild(head);
+    for (const d of SETTINGS) {
+      const row = el("label", "", "display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;border-top:1px solid #e6eaee");
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = !!settings()[d.key]; cb.style.marginTop = "3px";
+      cb.addEventListener("change", () => setSetting(d.key, cb.checked));
+      const txt = el("span");
+      txt.append(el("div", d.label, "font-weight:600"), Object.assign(el("div", d.hint), { className: "spm-hint" }));
+      row.append(cb, txt);
+      panel.appendChild(row);
+    }
+    const capRow = el("label", "", "display:flex;gap:8px;align-items:center;padding:7px 0 2px;border-top:1px solid #e6eaee");
+    const cap = el("input", "", "width:64px"); cap.type = "number"; cap.min = "1"; cap.step = "1";
+    cap.className = "spm-input"; cap.value = String(capacity());
+    cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
+    capRow.append(el("span", "Sprint capacity (points)", "flex:1;font-weight:600"), cap);
+    panel.appendChild(capRow);
+    panel.appendChild(Object.assign(el("div", "Saved in this browser for this ServiceNow instance."), { className: "spm-hint" }));
+    document.body.appendChild(panel);
+  };
+
   const ensureToggle = () => {
     if (window !== window.top || !document.body) return;
-    let btn = document.getElementById("sn-spm-toggle-v2");
-    if (!btn) {
-      btn = document.createElement("button");
+    if (!document.getElementById("sn-spm-controls")) {
+      ensureStyles();
+      document.getElementById("sn-spm-toggle-v2")?.remove();   // pre-3.4 standalone button
+      const wrap = el("div", "", "position:fixed;bottom:18px;right:22px;z-index:2147483647;display:flex;gap:6px;align-items:center");
+      wrap.id = "sn-spm-controls";
+      const gear = document.createElement("button");
+      gear.id = "sn-spm-gear";
+      gear.type = "button";
+      gear.textContent = "⚙";
+      gear.title = "Sprint Plan Mode settings: choose what's shown";
+      gear.style.cssText = `width:34px;height:34px;border-radius:50%;border:0;color:#fff;background:${C.navy};` +
+        `font:17px ${FONT};cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)`;
+      gear.addEventListener("click", (e) => { if (e.isTrusted) openSettings(); });
+      const btn = document.createElement("button");
       btn.id = "sn-spm-toggle-v2";
       btn.type = "button";
-      btn.style.cssText =
-        "position:fixed;bottom:18px;right:22px;z-index:2147483647;padding:8px 16px;" +
-        `border-radius:18px;border:0;color:#fff;font:600 13px ${FONT};` +
+      btn.style.cssText = `padding:8px 16px;border-radius:18px;border:0;color:#fff;font:600 13px ${FONT};` +
         "cursor:pointer;box-shadow:0 4px 14px rgba(3,45,66,.3)";
       btn.addEventListener("click", (e) => {
         if (!e.isTrusted) return log("ignored a scripted click on the toggle button");
         toggle("button");
       });
-      document.body.appendChild(btn);
+      wrap.append(gear, btn);
+      document.body.appendChild(wrap);
     }
+    const btn = document.getElementById("sn-spm-toggle-v2");
     btn.textContent = isOn() ? "● Sprint Plan Mode: ON" : "○ Sprint Plan Mode: OFF";
     btn.style.backgroundColor = isOn() ? C.copy : C.navy;
   };
@@ -601,7 +671,7 @@
     ORIGINAL: { color: C.original, tag: "ORIGINAL", title: "Work planned", side: "right" }
   };
   const KEY_SPLIT = "sn_spm_split";   // "0" = user hid the side-by-side view (this tab)
-  const splitWanted = () => CFG.sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
+  const splitWanted = () => CFG.sideBySide && settings().sideBySide && sessionStorage.getItem(KEY_SPLIT) !== "0";
   const isRefFrame = () => {
     try { return !!window.frameElement && window.frameElement.id === "sn-spm-ref-frame"; } catch { return false; }
   };
@@ -803,7 +873,10 @@
   // Description. Everything is put back with "Show all fields", when the mode is turned off,
   // or when the page leaves. Applies to both popups.
   const KEY_CONDENSED = "sn_spm_condensed";   // "0" = show all fields (this tab)
-  const condensedWanted = () => sessionStorage.getItem(KEY_CONDENSED) !== "0";
+  const condensedWanted = () => {
+    const tab = sessionStorage.getItem(KEY_CONDENSED);   // this tab's "Show all fields" / "Condensed view"
+    return tab === null ? !!settings().condensed : tab !== "0";
+  };
   let condensed = null;   // { hidden: [[node, display, prio]], moved: Map(field -> [node, parent, next]) }
 
   // The box (label + input) of a field. Normal fields have a container "element.rm_story.<field>";
@@ -1148,7 +1221,32 @@
       .finally(() => { cardFetching = false; });
   };
 
-  const fmtPts = (p) => (p === "" || p == null ? "– pts" : `${String(p).replace(/\.0+$/, "")} pts`);
+  const unit = (n) => (Number(n) === 1 ? "pt" : "pts");
+  const fmtPts = (p) => (p === "" || p == null ? "– pts" : `${String(p).replace(/\.0+$/, "")} ${unit(p)}`);
+  // Points pill with an optional size bar: the share of the sprint capacity (80 by default) the
+  // story takes. Neutral up to 10%, amber up to 25%, red above, along the bottom of the pill.
+  const setPill = (pill, points, busy) => {
+    const p = parseFloat(points);
+    const has = Number.isFinite(p);
+    const cap = capacity();
+    const text = busy ? "saving…" : fmtPts(points);
+    const share = has ? (p / cap) * 100 : 0;
+    const bar = settings().sizeBar && has && !busy && p > 0;
+    const key = `${text}|${bar ? share.toFixed(1) : ""}|${cap}`;
+    if (pill.dataset.key === key) return;
+    pill.dataset.key = key;
+    pill.replaceChildren(mk(document, "span", text));
+    if (bar) {
+      const color = share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor";
+      pill.append(
+        mk(document, "span", "", "position:absolute;left:0;right:0;bottom:0;height:3px;background:currentColor;opacity:.12"),
+        mk(document, "span", "", `position:absolute;left:0;bottom:0;height:3px;width:${Math.min(100, Math.max(share, 3))}%;` +
+          `background:${color};opacity:${color === "currentColor" ? 0.55 : 1}`));
+    }
+    pill.title = busy ? "Saving…" : has
+      ? `${text} · ${Math.round(share)}% of ${/^(8|11|18)/.test(String(cap)) ? "an" : "a"} ${cap}-point sprint. Double-click to edit.`
+      : "No story points. Double-click to add.";
+  };
   const stopCardEvents = (node) => {
     for (const ev of ["click", "dblclick", "mousedown", "mouseup", "pointerdown", "dragstart"]) {
       node.addEventListener(ev, (e) => e.stopPropagation());
@@ -1169,14 +1267,16 @@
       input.replaceWith(pill);
       const val = input.value.trim();
       if (!save || val === String(info.points)) return;
-      pill.textContent = "saving…";
+      pill.dataset.busy = "1";
+      setPill(pill, val, true);
       apiPatch(info.id, { [CFG.pointsField]: val })
         .then(() => {
           logEvent(`${num} points changed from ${info.points || "(empty)"} to ${val || "(empty)"} on the board`);
           info.points = val;
-          pill.textContent = fmtPts(val);
+          pill.dataset.busy = "";
+          setPill(pill, val);
         })
-        .catch((err) => { pill.textContent = fmtPts(info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
+        .catch((err) => { pill.dataset.busy = ""; setPill(pill, info.points); alert(`Points for ${num} weren't saved (${err.message}).`); });
     };
     input.addEventListener("keydown", (e) => {
       e.stopPropagation();
@@ -1224,8 +1324,9 @@
         tools.dataset.num = num;
         tools.dataset.inst = INSTANCE;
         stopCardEvents(tools);
-        const pill = mk(document, "span", "", "border:1px solid currentColor;border-radius:10px;padding:0 7px;font-size:12px;" +
-          "color:inherit;background:transparent;opacity:.8;cursor:text;white-space:nowrap");
+        const pill = mk(document, "span", "", "position:relative;overflow:hidden;display:inline-block;min-width:46px;" +
+          "text-align:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:10px;" +
+          "padding:0 7px 2px;font-size:12px;line-height:16px;color:inherit;background:transparent;cursor:text;white-space:nowrap");
         pill.className = "spm-pts";
         pill.title = "Story points: double-click to edit";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
@@ -1243,7 +1344,7 @@
       const miss = tools.querySelector(".spm-miss");
       if (miss) {
         const closed = CFG.noRolloverStates.test(info.stateLabel || "");
-        const list = closed ? [] : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field));
+        const list = closed || !settings().missing ? [] : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field));
         const key = list.map((m) => m.field).join(",");
         if (miss.dataset.key !== key) {
           miss.dataset.key = key;
@@ -1257,10 +1358,13 @@
         }
       }
       const pill = tools.querySelector(".spm-pts");
-      if (pill && pill.isConnected && pill.textContent !== "saving…") pill.textContent = fmtPts(info.points);
+      if (pill) {
+        pill.style.display = settings().points ? "" : "none";
+        if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
+      }
       const go = tools.querySelector(".spm-roll");
       if (go) {   // only while the mode is on, and not on finished stories
-        const show = isOn() && !CFG.noRolloverStates.test(info.stateLabel || "");
+        const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "");
         go.style.display = show ? "" : "none";
         go.disabled = !show;
       }
@@ -1281,30 +1385,82 @@
     const p = num && cardInfo[num] ? parseFloat(cardInfo[num].points) : NaN;
     return Number.isFinite(p) ? p : 0;
   };
-  const fmtTotal = (v) => `${Math.round(v * 10) / 10} pts`;
-  const putTotal = (anchor, where, kind, value, title) => {
-    if (!anchor) return;
-    if (where === "after") {
-      for (const old of anchor.parentElement ? anchor.parentElement.querySelectorAll(`:scope > .spm-total-${kind}`) : []) {
-        if (old !== anchor.nextElementSibling) old.remove();
+  const fmtTotal = (v) => { const r = Math.round(v * 10) / 10; return `${r} ${unit(r)}`; };
+  // Pills take the board's own card colours and font, so they follow the theme.
+  let surface = null, surfaceAt = 0;
+  const cardSurface = () => {
+    if (!surface || Date.now() - surfaceAt > 5000) {
+      const ref = document.querySelector("li.vtb-card:not(.ng-hide)");
+      let bg = "", color = "", font = "";
+      for (const n of ref ? [ref, ...ref.querySelectorAll(":scope > *, :scope > * > *")] : []) {
+        const cs = getComputedStyle(n);
+        if (!bg && cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent") bg = cs.backgroundColor;
+        if (!color) color = cs.color;
+        if (!font) font = cs.fontFamily;
       }
+      surface = { bg: bg || "#fff", color: color || C.text, font: font || FONT };
+      surfaceAt = Date.now();
     }
-    const existing = where === "after" ? anchor.nextElementSibling : anchor.firstElementChild;
-    let t = existing && existing.classList.contains("spm-total") ? existing : null;
+    return surface;
+  };
+  const pillCss = () => {
+    const s = cardSurface();
+    return `display:inline-block;background:${s.bg};color:${s.color};font:600 12px ${s.font};line-height:16px;` +
+      `padding:1px 9px;border-radius:10px;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
+  };
+  const styleIf = (n, css) => { if (n.dataset.css !== css) { n.style.cssText = css; n.dataset.css = css; } };
+  const fillPill = (pill, kind, value, title) => {
+    const text = `${kind === "cell" ? "" : "Σ "}${fmtTotal(value)}`;
+    if (pill.textContent !== text) pill.textContent = text;
+    if (pill.title !== title) pill.title = title;
+  };
+  // A column within a swimlane: a pill at the top right of the cell
+  const totalCell = (cell, value, title) => {
+    let t = cell.firstElementChild && cell.firstElementChild.classList.contains("spm-total") ? cell.firstElementChild : null;
+    if (!t) {
+      t = mk(document, "div");
+      t.className = "spm-ui spm-total spm-total-cell";
+      stopCardEvents(t);
+      t.appendChild(mk(document, "span"));
+      cell.prepend(t);
+    }
+    styleIf(t, "display:flex;justify-content:flex-end;padding:4px 6px 0");
+    styleIf(t.firstElementChild, pillCss());
+    fillPill(t.firstElementChild, "cell", value, title);
+  };
+  // Swimlane header: a pill right after the header's count
+  const totalLane = (anchor, value, title) => {
+    if (!anchor) return;
+    for (const old of anchor.parentElement ? anchor.parentElement.querySelectorAll(":scope > .spm-total-lane") : []) {
+      if (old !== anchor.nextElementSibling) old.remove();
+    }
+    let t = anchor.nextElementSibling && anchor.nextElementSibling.classList.contains("spm-total-lane") ? anchor.nextElementSibling : null;
     if (!t) {
       t = mk(document, "span");
-      t.className = `spm-ui spm-total spm-total-${kind}`;
-      // No colours or fonts of our own: inherit the board's (theme / user settings)
-      t.style.cssText = kind === "cell"
-        ? "display:block;text-align:right;margin:2px 6px 0 0;color:inherit;font:inherit;font-size:.9em;font-weight:600;opacity:.75"
-        : "display:inline-block;margin-left:8px;color:inherit;font:inherit;font-weight:600;opacity:.8;" +
-          "vertical-align:baseline;white-space:nowrap";
+      t.className = "spm-ui spm-total spm-total-lane";
       stopCardEvents(t);
-      where === "after" ? anchor.after(t) : anchor.prepend(t);
+      anchor.after(t);
     }
-    const text = (kind === "cell" ? "" : "Σ ") + fmtTotal(value);
-    if (t.textContent !== text) t.textContent = text;
-    if (t.title !== title) t.title = title;
+    styleIf(t, pillCss() + ";margin-left:8px;vertical-align:middle");
+    fillPill(t, "lane", value, title);
+  };
+  // Column header: a pill placed just after the count and centred vertically in the header,
+  // measured from where the count actually is (independent of the header's own layout)
+  const totalColumn = (header, countEl, value, title) => {
+    if (!header || !countEl) return;
+    for (const old of header.querySelectorAll(".spm-total-col")) if (old.parentElement !== header) old.remove();
+    if (getComputedStyle(header).position === "static") header.style.position = "relative";
+    let t = header.querySelector(":scope > .spm-total-col");
+    if (!t) {
+      t = mk(document, "span");
+      t.className = "spm-ui spm-total spm-total-col";
+      stopCardEvents(t);
+      header.appendChild(t);
+    }
+    const hr = header.getBoundingClientRect(), cr = countEl.getBoundingClientRect();
+    const left = Math.round(cr.right - hr.left + 10);
+    styleIf(t, pillCss() + `;position:absolute;top:50%;left:${left}px;transform:translateY(-50%)`);
+    fillPill(t, "col", value, title);
   };
   // Put header totals after the header's own count ("Draft 27 Σ 120 pts"): skip past numeric
   // siblings that follow the title (and, if there are none, ones next to its parent).
@@ -1321,6 +1477,7 @@
   };
   const boardTotals = () => {
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
+    if (!settings().totals) { document.querySelectorAll(".spm-total").forEach((n) => n.remove()); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
     if (!swimlanes.length) return;
     ensureStyles();
@@ -1335,13 +1492,13 @@
           colTotals[cell.id] = (colTotals[cell.id] || 0) + cellTotal;
           laneTotal += cellTotal;
         }
-        putTotal(cell, "prepend", "cell", cellTotal, "Points of the visible cards in this column of this swimlane");
+        totalCell(cell, cellTotal, "Points of the visible cards in this column of this swimlane");
       }
-      putTotal(afterCount(sl.querySelector(".vtb-swimlane-header-title")), "after", "lane", laneTotal,
+      totalLane(afterCount(sl.querySelector(".vtb-swimlane-header-title")), laneTotal,
         "Points of the visible cards in this swimlane, all columns");
     }
     for (const h of document.querySelectorAll("li.v-lane-header-item")) {
-      putTotal(afterCount(h.querySelector(".vtb-lane-header-title")), "after", "col", colTotals[h.id] || 0,
+      totalColumn(h.querySelector("header.vtb-lane-header") || h, afterCount(h.querySelector(".vtb-lane-header-title")), colTotals[h.id] || 0,
         "Points of the visible cards in this column, all swimlanes");
     }
   };
