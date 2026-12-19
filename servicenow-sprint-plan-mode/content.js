@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.10.0";
+  const VERSION = "3.11.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -183,8 +183,7 @@
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
-    { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true },
-    { section: "form", key: "auditNote", label: "Mark rollovers in Work notes", hint: "Adds a one-line [Sprint Plan Mode] note to the copy and the original when you save them", def: true }
+    { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
@@ -1060,18 +1059,6 @@
   };
   const NOTES_LABEL = "Notes on progress or actions taken";
   const notesControl = () => { try { return gf().getControl(CFG.notesField); } catch { return null; } };
-  // F5 (IT review): mark script-assisted rollovers in the story's own Work notes, so they're
-  // visible on the server. Set just before ServiceNow saves (from the Save/Update click), once.
-  const addAuditNote = (num, text) => {
-    if (!settings().auditNote) return;
-    if (!notesControl()) { warnOnce("audit-notes", `${num}: no Work notes field on this form, so the rollover marker wasn't added`); return; }
-    const cur = String(gf().getValue(CFG.notesField) || "");
-    if (cur.includes("[Sprint Plan Mode")) return;
-    const marker = `[Sprint Plan Mode v${VERSION}] ${text}`;
-    try { gf().setValue(CFG.notesField, cur.trim() ? `${cur.trim()}\n\n${marker}` : marker); } catch { return; }
-    logEvent(`${num} rollover marker added to Work notes`, `audit:${num}`);
-  };
-
   // Label bar for this form; role = what THIS form is; other = the reference panel's story
   const showStory = (role, num, sd, other) => {
     ensureStyles();
@@ -1217,7 +1204,6 @@
         if (!isOn() || w.step !== "COPY_OPEN" || w.orig !== num) return;
         const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
         const pts = gf().getValue(CFG.pointsField) || "";
-        addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on a copy.`);
         setWf({ ...w, origDone: true });
         logEvent(`${num} saved with sprint ${sprintName} and ${pts || "no"} points (Save pressed on the ORIGINAL)`, `origsaved:${num}`);
       }, { capture: true });
@@ -1901,7 +1887,6 @@
           const points = gf().getValue(CFG.pointsField);
           const note = (notesControl() && gf().getValue(CFG.notesField) || "").trim();
           if (note) logEvent(`${num} work note added (${note.length} characters)`);
-          addAuditNote(num, `Copy of ${wf.orig}, closed as the work done this sprint.`);
           logEvent(`${num} saved and closed with ${points || "no"} points (Update pressed)`, `saved:${num}`);
           const copyFields = readSyncFields();
           sessionStorage.removeItem(KEY_COPY_PTS);
@@ -1965,7 +1950,6 @@
         upd.addEventListener("click", () => {
           if (!isOn() || hasPending()) return;   // card still saving: the Update is re-sent after
           const sprintName = gf().getDisplayBox(CFG.sprintField)?.value || "";
-          addAuditNote(num, `Moved to sprint ${sprintName || "(none)"}; the work done last sprint is recorded on ${wf.copy || "a copy"}.`);
           logEvent(`${num} saved with sprint ${sprintName} (Update pressed). Rollover done.`, `done:${num}`);
           resetWf();
         }, { capture: true, once: true });
