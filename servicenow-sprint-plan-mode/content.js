@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.7.0";
+  const VERSION = "3.7.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1474,19 +1474,26 @@
     if (!meta) return;
     if (!settings().compactFooter) { if (card.querySelector("[data-spm-orig-css]")) restoreCss(card); return; }
     const last = meta.querySelector(".vtb-card-component_meta_last");
-    setCss(meta, "display:flex !important;align-items:center;gap:6px;flex-wrap:nowrap;min-width:0");
+    // Row direction is forced: the board lays these sections out as columns
+    setCss(meta, "display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
+      "align-items:center !important;gap:6px;min-width:0");
     for (const part of meta.children) {
       if (part === last) continue;
       setCss(part, "flex:0 0 auto;float:none;margin-top:0;margin-bottom:0");
     }
     if (!last) return;
-    setCss(last, "margin-left:auto;display:flex !important;align-items:center;justify-content:flex-end;gap:6px;" +
-      "flex:1 1 auto;min-width:0;float:none;white-space:nowrap;text-align:right;margin-top:0;margin-bottom:0");
+    setCss(last, "margin-left:auto !important;display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
+      "align-items:center !important;justify-content:flex-end !important;gap:6px;flex:1 1 auto;min-width:0;float:none;" +
+      "white-space:nowrap;text-align:right;margin-top:0;margin-bottom:0");
     for (const part of last.children) {
-      if (part.classList.contains("spm-card-tools")) { setCss(part, "flex:0 0 auto;margin-right:0"); continue; }
-      if (part.matches("a.open-record-button, a.sn-card-component-detail")) { setCss(part, "flex:0 0 auto;display:inline;float:none"); continue; }
+      if (part.classList.contains("spm-card-tools")) { setCss(part, "flex:0 0 auto;margin:0 !important;align-self:center !important"); continue; }
+      if (part.matches("a.open-record-button, a.sn-card-component-detail")) {
+        setCss(part, "flex:0 0 auto;display:inline;float:none;margin:0 !important;align-self:center !important");
+        continue;
+      }
       // the age ("2mo ago"): the one part allowed to shrink, with an ellipsis
-      setCss(part, "flex:0 1 auto;min-width:0;display:block;float:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap");
+      setCss(part, "flex:0 1 auto;min-width:0;display:block;float:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" +
+        "margin:0 !important;align-self:center !important;text-align:right");
     }
   };
 
