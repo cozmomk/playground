@@ -1,0 +1,161 @@
+# IT review: ServiceNow Sprint Plan Mode
+
+**What this is:** a review written from the perspective of an IT staff member (ServiceNow platform and security) who is asked to approve this tool for a team. It's a preparation exercise, **not an approval**. Facts about the code were checked against **v3.7.2** (`content.js`, line numbers given). Anything not verified against the code is marked **[unverified]** or **[inferred]**.
+
+**Reviewer persona:** "I look after our ServiceNow instances and browser standards. My default answer to 'can my team install a script from GitHub that runs inside ServiceNow?' is **no**. Convince me."
+
+---
+
+## Contents
+
+1. [First reaction: why I don't like userscripts](#1-first-reaction-why-i-dont-like-userscripts)
+2. [What I checked in the code](#2-what-i-checked-in-the-code)
+3. [AI-written code: my concerns](#3-ai-written-code-my-concerns)
+4. [Risk register](#4-risk-register)
+5. [Findings to address](#5-findings-to-address)
+6. [The alternative I'd rather see](#6-the-alternative-id-rather-see)
+7. [Verdict](#7-verdict)
+8. [Questions I'll ask the requester](#8-questions-ill-ask-the-requester)
+
+---
+
+## 1. First reaction: why I don't like userscripts
+
+Before reading a line of code, these are my objections to the *category*:
+
+1. **It runs as the user, inside ServiceNow.** A userscript on our ServiceNow pages can do anything the user can: read records, change them, delete them. It uses the same session, so our ACLs don't distinguish it from the person. If the user is an admin, so is the script.
+2. **The code can change after I approve it.** Userscript managers auto-update from a URL. Whoever controls that URL can change what runs in our users' ServiceNow sessions, with no review from us. That's a supply-chain risk.
+3. **The userscript manager is itself a third-party extension** with broad permissions (it can inject code into any site). Recent Chrome versions also require users to switch on developer-style permissions to run userscripts at all. **[unverified]** Tampermonkey is freeware, and I'm not certain its source is open; an open-source manager such as Violentmonkey may be easier to vet.
+4. **It sits outside change control.** It isn't an update set, isn't in our instance, doesn't go through our dev, test and prod promotion, and isn't covered by ServiceNow support.
+5. **It reshapes ServiceNow's UI.** Users may see things that aren't standard ServiceNow, which confuses support ("my board looks different") and can hide or reorder fields.
+6. **It breaks on upgrades.** It depends on ServiceNow's page markup, which changes between releases without notice.
+7. **Audit trail:** every change is attributed to the user. I can't tell afterwards whether a person or the script set a field.
+8. **Shadow IT:** if one team does it, others copy it, and we end up with unmanaged scripts across the estate.
+
+None of these is specific to this script. The question is whether this script, and the way it's distributed, deals with them well enough.
+
+---
+
+## 2. What I checked in the code
+
+**Verified:**
+
+| Question | Finding | Evidence |
+| --- | --- | --- |
+| Does it talk to anything outside ServiceNow? | **No.** All requests are relative `/api/now/table/…` calls to the instance the page is on. No other hosts, no analytics, no AI or LLM calls, no `sendBeacon` or WebSocket. | `fetch` only at lines 542 and 1000; no absolute URLs in the code |
+| What can it write? | **Two fields directly**, with one write method (`PATCH`, line 1000): `story_points` from the board badge (line 1326), and `work_notes` from a fallback notes box that only appears if a form has no Work notes field (line 1013). | single `method: "PATCH"` |
+| What else changes data? | Form fields (State, Sprint, Points, and empty Theme/Product/Enhancement/Project) via `g_form.setValue`. These stay **unsaved** until the user clicks Save or Update. Copy Story and Delete are ServiceNow's own actions, started by a user click (⇥ is a user click). | `setValue` calls; `link.click()` / `triggerHandler` |
+| Does it auto-click anything that creates records? | **Not by default.** `autoClickCopy` is `false` (line 33). ⇥ triggers one Copy Story per click, with a 20-second hand-off (line 1695). A 12-hour guard asks before copying a story again (line 35). | |
+| Dynamic code? | No `eval` or `new Function`. One Angular `scope.$eval` (line 1363) evaluates the number link's **own** `ng-click` attribute from ServiceNow's page. | |
+| HTML injection? | No `innerHTML`, `outerHTML` or `insertAdjacentHTML`. Text is set with `textContent`. | |
+| Credentials? | None stored or transmitted. It reads the page's `g_ck` session token and sends it only back to the same instance as `X-UserToken`, as ServiceNow's own pages do (lines 545, 1004). | |
+| Where does it run? | `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, **every instance on those domains**, not just ours; in all frames; inside the page (`@grant none`, `"world": "MAIN"`). | userscript header; `manifest.json` |
+| What does it store? | `sn_spm_*` keys in local and session storage (settings, copy guard, "not needed" marks, current step, and this tab's history, including story numbers, short descriptions and the first 90 characters of work notes). Two cookies (`sn_spm_on`, `sn_spm_copied` with story numbers), sent to the instance with normal requests. | lines 103, 151, 158; storage keys |
+| Load on the instance? | Every frame checks the page every 500 ms (line 1920). On the board, one Table API query for the visible cards every 20 seconds, in batches of 150 (line 1391). | |
+| Secrets or instance names in the repo? | None found in this folder. | text search of the folder |
+| Who can change it? | Anyone with push access to the public GitHub repository `cozmomk/playground`. The userscript auto-updates from its `main` branch. | `@updateURL` / `@downloadURL` |
+
+**Not verified by me:**
+
+- **Behaviour on our instances:** all of the above is from reading the code; I haven't run it on our instances. **[unverified]**
+- **The mock-based tests:** the README says the code was tested against mock pages, but those tests aren't in the repository, so I can't re-run them. **[unverified]**
+
+---
+
+## 3. AI-written code: my concerns
+
+The README and pull requests say this code was written with an AI coding assistant (Claude Code). Each pull request is marked "Generated with Claude Code". The squash commits on `main` don't carry an AI marker. That's my biggest concern after supply chain. Specifically:
+
+1. **Plausible but wrong code.** AI-written code reads well even when it's wrong. **Evidence from this project's own history:**
+   - **v2.1–2.2 created story copies in a loop in production.** It auto-clicked Copy Story whenever the original reappeared. That was fixed in v2.3, which also switches off older copies.
+   - **v3.0.0 kept adding point badges** to each card every half second until the mode was turned off. Fixed in v3.0.1.
+   - **⇥ opened the wrong view twice** (v3.0.0–3.4.0) before the cause was found.
+   - **The one-line footer broke the card layout twice**: stacked in v3.7.0, overlapping in v3.7.1. It's now off by default.
+
+   These were found by the requester on the live board, not by tests. That tells me the testing (mock pages built from captured markup) doesn't catch real-world behaviour reliably.
+
+2. **No independent human review.** **[inferred]** There's no record of anyone other than the requester and the AI assistant reviewing the ~1,900 lines before merge. Pull requests were created and merged by the assistant on the requester's instruction. Nobody who knows ServiceNow security has read it line by line.
+
+3. **Fast iteration means a lot of change.** 25 merged changes to this folder in about three days. Each one changes code that runs in users' sessions, and with auto-update each one reaches every installed copy.
+
+4. **Reliance on internals.** The AI had the script use undocumented internals: ServiceNow's `openClassicFormDialog` through the link's `ng-click`, jQuery's private `_data` event store, and specific CSS class names. These work today but aren't supported APIs. **[inferred]** They're the parts most likely to break on an upgrade.
+
+5. **Data shared with the AI during development.** To debug, the requester shared **screenshots of the production board** (story titles, people's names and initials, avatars) and **page-structure snapshots** with the AI assistant. I need to check that this was allowed under our policy for AI tools and our data classification. This is a process question, not a code one.
+
+6. **At runtime there's no AI.** The script makes no calls to AI services and sends no data anywhere except the ServiceNow instance (verified, section 2). So the AI risk is in **how the code was made**, not in what it does when it runs.
+
+**What would reassure me:** an independent review by someone on our side, committed tests that I can run, a pinned version I've reviewed, and the auto-update link removed (findings below).
+
+---
+
+## 4. Risk register
+
+| # | Risk | Likelihood | Impact | Rating | Current mitigation |
+| --- | --- | --- | --- | --- | --- |
+| R1 | Malicious or broken update via auto-update from a public repository | Low–Medium | High | **High** | None: auto-update is on by default |
+| R2 | Bug creates or changes records unintentionally (as in the v2.1 copy loop) | Medium | Medium | **High** | No auto-click by default, copy guard, one copy per click, older versions switched off, changes unsaved until the user saves |
+| R3 | Runs on every `*.service-now.com` instance, not only ours | Medium | Low–Medium | **Medium** | Does nothing unless it finds a story form or a board; no external calls |
+| R4 | No independent code review; tests not reproducible | High | Medium | **Medium–High** | README documents behaviour; pull requests describe each change |
+| R5 | Breaks on a ServiceNow upgrade | Medium–High | Low | **Medium** | Fails soft; each feature can be switched off in ⚙ |
+| R6 | Audit trail can't distinguish script-assisted changes | High | Low | **Medium** | Status-box history in the browser tab only (not server-side) |
+| R7 | Story text kept in browser storage and cookies | Medium | Low | **Low** | Session storage clears with the tab; cookies are same-instance |
+| R8 | Data shared with an AI tool during development | Already happened | Depends on policy | **Check with policy** | None |
+| R9 | Userscript manager extension trust | Low | Medium | **Medium** | None (user's choice of manager) |
+| R10 | Extra load from polling and API calls | Low | Low | **Low** | One batched query per 20 s per open board |
+
+---
+
+## 5. Findings to address
+
+In priority order. "Code" means it can be fixed in the script; "Process" needs a decision or action by people.
+
+| # | Finding | Type | Proposed fix |
+| --- | --- | --- | --- |
+| **F1** | **Auto-update from a public repository** (R1) | Code + Process | Distribute a **pinned** copy from a location IT controls (an internal repository or file share), with `@updateURL`/`@downloadURL` removed or pointed there. Alternatively, publish releases as tagged versions and point updates at a tag, not `main`. |
+| **F2** | **No independent review** (R4) | Process | A reviewer from the ServiceNow or security team reads the pinned version. The "What it touches" section of the README and section 2 above give the checklist. |
+| **F3** | **Tests not in the repository** (R4) | Code | Commit the mock-board test scripts (Playwright), with instructions to run them, so behaviour can be re-checked on every change. |
+| **F4** | **Runs on every ServiceNow instance** (R3) | Code | Restrict `@match` and `matches` to our instances in the internally distributed copy. Keep instance names out of the public repository; this needs a build step or a private copy. |
+| **F5** | **Audit trail** (R6) | Code | Optionally add a short work note on the copy, for example "Rolled over with Sprint Plan Mode", or a consistent marker, so script-assisted changes are visible server-side. |
+| **F6** | **Change rate** (R2, R4) | Process | Freeze features for a pilot period; changes go to a test instance first, then are re-pinned after review. |
+| **F7** | **Story text in browser storage and cookies** (R7) | Code | Store only story numbers in the history (not short descriptions or work-note excerpts), and drop the `sn_spm_copied` cookie in favour of local storage only. |
+| **F8** | **Userscript manager choice** (R9) | Process | Decide which manager is allowed (for example an open-source one) and allow-list it through browser policy, or use the unpacked extension under managed policy. |
+| **F9** | **AI data-sharing during development** (R8) | Process | Confirm the screenshots and page snapshots shared with the AI assistant were allowed under policy. If not, stop doing it and redact future material. |
+| **F10** | **Reliance on internals** (R5) | Code | Keep each feature behind its ⚙ switch (already done), and log a clear console warning when an expected element isn't found, so breakage after an upgrade is easy to diagnose. |
+
+---
+
+## 6. The alternative I'd rather see
+
+The core workflow (copy the story, close the copy with the actual points, move the original to the next sprint) could be a **server-side UI action** in our instance: a "Roll over to next sprint" button on the story form. It would run in one transaction, under our change control (update sets, dev → test → prod), with a proper audit trail and no browser extension. **[unverified]** I haven't checked whether ServiceNow's Agile Development application already offers something similar in our version.
+
+The board extras (points badges, totals, missing-field icons) are harder to do natively in the Visual Task Board. A userscript is a reasonable way to **prototype** them and prove their value, which could then justify platform work.
+
+---
+
+## 7. Verdict
+
+**Not approved as it stands.** The main blockers are auto-update from a public repository (F1) and the lack of independent review and reproducible tests (F2, F3).
+
+**Approvable as a time-boxed pilot** for one team if:
+
+1. a **pinned, reviewed copy** is distributed from a location IT controls, with auto-update off (F1, F2);
+2. `@match` is **restricted to our instances** (F4);
+3. it's **validated on the test instance** first, and any new change goes there first (F6);
+4. the **userscript manager is agreed** and allowed by policy (F8);
+5. the **AI data-sharing question** is answered (F9).
+
+At the end of the pilot, we decide between: keep it under these controls, build the rollover as a **native UI action** (section 6), or stop.
+
+**In its favour:** the code is small enough to review, it's public, and it makes no external calls or AI calls at runtime. It works through ServiceNow's own form API and the user's own permissions, and leaves saving to the user except for two clearly scoped writes. It has sensible safeguards that were added after a real incident, and it documents its own limitations honestly.
+
+---
+
+## 8. Questions I'll ask the requester
+
+1. **Who besides you has read the code?** Answer honestly: so far, nobody independent. Offer the pinned version for review (F2).
+2. **What happens if your GitHub account is compromised?** Today, the next update reaches every installed copy. That's why F1 matters; offer internal hosting.
+3. **What went wrong in v2.1, and how do I know it won't happen again?** Explain the copy loop, then the fix: no auto-click by default, the copy guard, older versions switched off. Admit it was found on the live board, and offer committed tests (F3).
+4. **Did any production data go to the AI tool?** Yes: screenshots of the board and page-structure snapshots. Ask what the policy is (F9).
+5. **Does it send anything outside our instance?** No. Point to section 2 and the README's "What it touches".
+6. **Can it be turned off quickly?** Yes: the mode toggle, each ⚙ switch, disabling it in the userscript manager, or (once distributed internally) withdrawing the pinned copy.
+7. **Why not a native ServiceNow solution?** Be open to it: the rollover part could be a UI action (section 6), and the pilot can show which board features are worth building properly.
