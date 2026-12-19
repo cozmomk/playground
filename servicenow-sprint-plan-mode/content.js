@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.4.0";
+  const VERSION = "3.4.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1289,16 +1289,43 @@
     input.select();
   };
 
+  const openRecordLink = (a) => {
+    const $ = W.jQuery;
+    try {   // 1) the link's own click handlers, without bubbling to the card
+      const events = $ && $._data && $._data(a, "events");
+      if (events && events.click) {
+        $(a).triggerHandler("click");
+        log("⇥ opened the story through its number link's own click handler");
+        return true;
+      }
+    } catch (err) { log("⇥ link handler failed:", err.message); }
+    try {   // 2) the link's ng-click expression (openClassicFormDialog($event)) in its scope
+      const ng = W.angular, expr = a.getAttribute("ng-click");
+      const el = ng && ng.element(a);
+      const scope = el && (el.scope() || el.isolateScope());
+      if (scope && expr) {
+        const ev = $ ? $.Event("click") : { type: "click", preventDefault() {}, stopPropagation() {} };
+        ev.target = ev.currentTarget = a;
+        scope.$apply(() => scope.$eval(expr, { $event: ev }));
+        log("⇥ opened the story through the link's ng-click");
+        return true;
+      }
+    } catch (err) { log("⇥ ng-click failed:", err.message); }
+    return false;
+  };
+
   const startRollover = (num, leaf) => {
     if (!isOn()) return;   // ⇥ is disabled while Sprint Plan Mode is off
     const prev = copiedAt(num);
     if (prev && !confirm(`${num} was already copied at ${new Date(prev).toLocaleTimeString()}. Copy it again?`)) return;
     sessionStorage.setItem(KEY_AUTOCOPY, JSON.stringify({ num, ts: Date.now() }));
     logEvent(`Copy to next sprint clicked on ${num} (board)`);
-    // Open the story's form: click its STRY number link, exactly as a person would. (Clicking the
-    // card's title opens the board's quick view instead, which has no Copy Story.)
+    // Open the story's form the way its STRY number link does. On the board that link has
+    // ng-click="openClassicFormDialog($event)" (bound through jQuery), while the card itself has a
+    // jQuery click handler that opens the quick view. A simulated click bubbles up to the card, so
+    // instead run only the link's own handler; never a click the card can see.
     const link = leaf.closest("a") || leaf.querySelector("a") || leaf;
-    link.click();
+    if (!openRecordLink(link)) link.click();   // last resort (no jQuery/Angular on this page)
   };
 
   const boardCards = () => {
