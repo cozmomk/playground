@@ -1,118 +1,228 @@
 # ServiceNow Sprint Plan Mode
 
-Helps with sprint-planning rollover on ServiceNow Visual Task Boards.
+A browser userscript (also packaged as an unpacked Chrome extension) that helps with **sprint-planning rollover on ServiceNow Visual Task Boards**: closing out a story's completed work as a copy, moving the original to the next sprint, and showing points and missing fields at a glance on the board.
 
-**On the board:** every story card gets a small **points badge** next to its number (`– pts` when empty). **Double-click** it to edit; **Enter** saves straight to the story, **Esc** cancels. The **⇥** icon next to it (**Copy to next sprint**) opens that story's form (through its STRY number link, not the card's quick view) and starts Copy Story, which lands you in the side-by-side view below. ⇥ is not shown on Complete, Closed or Cancelled stories, which also covers the copies. It honours the 12-hour copy guard (asks before copying a story again) and copies once per click. With **One-line card footer** switched on in ⚙ (off by default), the card footer is laid out on **one line**: avatar on the left; missing-field icons, points, ⇥, STRY number and age on the right (the age is shortened with "…" on narrow cards). If a story has an **Enhancement**, its short description is shown as a subheader under the card title, in the same shade as the STRY number (hover for the Enhancement number). Tiny red icons **E**, **T** and **P** show on a card when its **Enhancement**, **Theme** or **Product** is empty (hover for "Missing …"); fields marked "not needed" for that story are left out, and icons are not shown on Complete, Closed or Cancelled stories. Card data refreshes every 20 seconds. The badges and icons stay on the cards when Sprint Plan Mode is off; ⇥ is then hidden until the mode is turned back on. Totals, badges, icons, ⇥ and the Enhancement subheader use the board's own text colour and font, and are sized relative to the board's text (no fixed pixel sizes), so they follow your theme and any change ServiceNow makes to its fonts. Cards are found by their STRY number, so this works with the board's own layout; `boardCards: false` turns it off.
+> **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-**Settings (⚙ next to the Sprint Plan Mode button):** switch individual parts on or off: points on cards, the one-line card footer, the Enhancement under card titles, the story size bar, missing-field icons, point totals, ⇥ Copy to next sprint, the side-by-side view and the condensed form, and set the **sprint capacity** (80 points by default). Saved in this browser for this ServiceNow instance.
+Current version: **3.7.2**
 
-**Story size bar:** a thin bar along the bottom of each card's points pill shows the story's share of the sprint capacity (8 pts = 10% of 80): neutral up to 10%, amber up to 25%, red above. Hover the pill for the exact share.
+---
 
-**Point totals:** the board shows totals of the **visible** cards' points: **Σ** pills after each column header's card count (all swimlanes, centred in the header), **Σ** pills after each swimlane header's count (all columns), and a pill at the top of each column within a swimlane. The pills use the board's own card colours and font. Cards or swimlanes hidden by a board filter are left out; a collapsed swimlane still counts. Totals update as points change or filters are applied, and are shown whether the mode is on or off; `boardTotals: false` turns them off.
+## Contents
 
-Rolling a story over:
+1. [What it does](#what-it-does)
+2. [Install](#install)
+3. [Using it](#using-it)
+4. [Settings](#settings)
+5. [What it touches](#what-it-touches)
+6. [Safeguards](#safeguards)
+7. [Troubleshooting](#troubleshooting)
+8. [Development](#development)
+9. [Known limitations](#known-limitations)
+10. [Version history](#version-history)
 
-1. Open a `STRY…` story → a yellow **Copy Story** button appears in the top bar, next to **Update** (the real one is in a menu). Click it. (Auto-clicking is off by default; see `autoClickCopy`.)
-2. On the copy → State is set to Closed/Complete (green); Points and **Update** are highlighted yellow. Fix the points and click Update.
-3. Back on the original → Sprint is set to the next sprint (green), Points are copied from the copy (yellow), **Update** is highlighted yellow. Review and click Update.
+---
 
-A status box at the bottom-left of the page (not inside the popups) shows:
+## What it does
 
-- **✔ the latest thing that happened**, for example `STRY0027996 copied → STRY0027997 "Copy of fake story"` or `STRY0027996 sprint changed from BA 2026-10-05 to BA 2026-10-19 (not saved yet)`;
-- **⚡ Next:** what to do now, in plain words;
-- **▸ History**: click to expand every step taken in this tab, newest first.
+### The sprint-planning workflow it assists
 
-✕ collapses the box to a small "show status" link. With no story open, it shows the latest action and what to do next. Turning Sprint Plan Mode **off** removes everything the script added (highlights, the Copy Story button, the status box and red outlines). It does not undo field values it already changed on an unsaved form.
+Every other Monday, for each unfinished story:
 
-**Side-by-side:** while the copy is open, ServiceNow's story popup moves to the **left** half of the board and the original opens in a matching popup on the **right** half, same size, with ServiceNow's own form inside. Each has a label bar:
+1. **Copy** the story, using ServiceNow's own **Copy Story** action.
+2. **On the copy:** set the **actual points**, add notes on progress, set **State** to Complete, and save. The copy records the work that was done this sprint.
+3. **On the original:** move it to the **next sprint**, and save. The original carries the remaining, planned work.
 
-- **left — COPY · Complete — work that was done** (green): set State (done for you), the actual Points and notes on progress, then **Update** to close it;
-- **right — ORIGINAL · Work planned** (blue): its **Sprint** is moved to the next sprint (green) and its **Points** follow the copy's as you type (yellow). Check them and click **Save** (Update works too: it saves and keeps the popup open).
+The script does the repetitive parts and highlights what you still need to check. **It doesn't save a story form for you.** Every form save is your click on ServiceNow's own **Save** or **Update** button. Two features do write directly, both on your action: editing points on a board card, and a fallback notes box. Both are listed under [What it touches](#what-it-touches).
 
-Saving the original on the right and then updating the copy finishes the story in one go. If you update the copy without saving the original, the original reopens on its own for the sprint change, as before. The second popup closes, and ServiceNow's popup goes back to its usual place, when you close the story, open another one, or turn the mode off. **Hide original / Hide copy** turns the second popup off for the rest of the tab; `sideBySide: false` turns it off entirely.
+### On the board (always, mode on or off)
 
-**Copy → original for empty fields:** when you fill in **Theme**, **Product**, **Enhancement** or **Project** on the copy and that field is empty on the original, it is filled in on the original too (highlighted yellow, logged, not saved until you Save/Update). A value already on the original is never overwritten, and once you change a filled-in field on the original by hand it is left alone. If the original reopens after the copy's Update instead, its empty fields are filled the same way. Configured with `syncToOriginal`.
+| Feature | What you see |
+| --- | --- |
+| **Points badge** | A small pill before each card's STRY number (`– pts` when empty). **Double-click** to edit: **Enter** saves to the story, **Esc** cancels. |
+| **Story size bar** | A thin bar along the bottom of the pill showing the story's share of the sprint capacity (80 points by default, so 8 pts = 10%). Neutral up to 10%, amber up to 25%, red above. Hover for the exact share. |
+| **Missing-field icons** | Red **E**, **T** and **P** when the story's Enhancement, Theme or Product is empty (hover for "Missing …"). Not shown on Complete, Closed or Cancelled stories. |
+| **Enhancement subheader** | The story's Enhancement short description under the card title, in the same shade as the STRY number. |
+| **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
+| **One-line card footer** *(off by default)* | Avatar, icons, points, STRY number and age on one line. |
 
-**Deleting the copy:** if you delete the copy while both popups are up, ServiceNow closes its popup; the script checks that the copy is really gone and reopens the original on its own (where ServiceNow's popup usually sits), labelled, with **✕ Close**. The original can then be copied again. Changes the script had made to it but you hadn't saved are dropped; if you had already saved it with the next sprint, the popup says so, so you can change Sprint back if the story isn't rolling over. Cancelling the delete changes nothing.
+Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
 
-**Condensed view:** both popups show only the fields in `condensedFields` (the Scrum view's main fields), with **Work notes** and **Enhancement** moved up right under Description so nothing important is hidden in other tabs. Work notes is found from its own input and label (on this form it sits in the Notes tab's activity area, and it can load a moment after the form), and is moved with its **Post** button once it appears.
+### When Sprint Plan Mode is on
 
-**Enhancement details:** when an Enhancement is selected, its short description is shown right under the field (in both popups). **Show all fields** in the label bar switches both popups back to the full form; **Condensed view** switches back. Turning the mode off restores the form.
+| Feature | What you see |
+| --- | --- |
+| **⇥ Copy to next sprint** | An icon on each open card. One click opens the story's form and runs Copy Story, landing you in the side-by-side view. Hidden on Complete, Closed and Cancelled stories, and while the mode is off. |
+| **Copy Story button** | A yellow **Copy Story** button in the form's top bar (ServiceNow's own action is in a menu). |
+| **Side-by-side view** | ServiceNow's popup moves to the **left** with the **COPY** ("Complete — work that was done"). The **ORIGINAL** ("Work planned") opens in a matching popup on the **right**. |
+| **Copy (left)** | State is set to Complete (green). Points and **Work notes** (labelled "Notes on progress or actions taken") are highlighted yellow. |
+| **Original (right)** | Sprint is moved to the next sprint (green). Points follow the copy's as you type (yellow), and its **Save** button is highlighted. An empty Theme, Product, Enhancement or Project is filled from the copy; existing values are never overwritten. |
+| **Condensed form** | Both forms show only the main Scrum fields, with Work notes and Enhancement moved up under Description. **Show all fields** brings the full form back. |
+| **Missing fields on forms** | An empty Enhancement, Theme, Product or Project is outlined red. Each can be marked **✕ not needed** for that story. |
+| **Status box** | At the bottom-left of the page: the latest action, a plain **Next:** instruction, and an expandable history of this tab's steps. |
+| **Copy deleted** | If you delete the copy, the original stays open on its own, once the script confirms the copy is gone. |
 
-**Notes on the copy:** the copy's **Work notes** field is highlighted and labelled "Notes on progress or actions taken"; ServiceNow saves it with Update. If no Work notes field appears within a few seconds, a notes box appears in the COPY label bar instead and is saved as a work note just before the Update goes through.
-
-**Missing fields:** on the original and the copy, empty **Enhancement**, **Theme**, **Product** and **Project** fields are outlined red right on the form and listed in a red note, which clears as you fill them in. This never blocks the workflow. A field that isn't on the current form view is checked from the saved record and listed as "(not on this form view)"; add it to the view with ServiceNow's Configure › Form Layout.
-
-**Duplicate-copy safeguards (v2.2):** the script never clicks Copy Story twice for the same story within 12 hours, and if ServiceNow shows the original again instead of the copy, it waits (with a **Reset** button) instead of starting over. Version 2.1 started over in that case, which created copies in a loop.
-
-**Older copies (v2.3):** if an older version is still installed (the original v1.0 extension or v2.0-2.2), v2.3 switches it off, hides its button and shows a red warning. Older versions auto-clicked Copy Story and could loop, so remove them: `chrome://extensions` and the Tampermonkey dashboard should list only one Sprint Plan Mode, version 2.3.1 or later.
-
-**Settings that survive a storage wipe (v2.3.1):** the on/off setting and the "already copied" record are also kept in cookies, so the mode stays on and duplicates stay blocked even if ServiceNow clears localStorage when a story opens. The console (F12) logs every change to the on/off setting and what caused it.
+---
 
 ## Install
 
 Use **one** of these. If both are installed, the script runs only once.
 
-### Option A: Tampermonkey userscript (installs from GitHub, auto-updates)
+### Option A: Tampermonkey userscript (installs from GitHub, can auto-update)
 
-1. Install the [Tampermonkey](https://www.tampermonkey.net/) browser extension.
-2. Open the install link: <https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js>
-3. Click **Install** on the Tampermonkey page that opens.
-4. Reload any ServiceNow tab that was already open.
+1. Install a userscript manager such as [Tampermonkey](https://www.tampermonkey.net/). In recent Chrome versions you may need to allow userscripts for it; Tampermonkey's setup page explains how.
+2. Open the install link and click **Install**:
+   <https://raw.githubusercontent.com/cozmomk/playground/main/servicenow-sprint-plan-mode/sprint-plan-mode.user.js>
+3. Reload any open ServiceNow tab.
 
-Tampermonkey checks the same link for new versions. In Chrome you may also need to allow userscripts: Tampermonkey's own setup page explains how.
+Tampermonkey checks the same link for updates, typically about once a day. To get a new version straight away, open the link again and click **Update**. Organisations that don't want automatic updates from this repository should see the recommendations in [IT-REVIEW.md](IT-REVIEW.md).
 
-### Option B: Unpacked Chrome extension
+### Option B: unpacked Chrome extension
 
-1. Download this folder (or the repo ZIP) and keep it somewhere permanent.
-2. `chrome://extensions` → turn on **Developer mode** → **Load unpacked** → select this folder.
-3. **Reload any ServiceNow tab that was already open** (content scripts don't inject into existing tabs).
+1. Download this folder and keep it somewhere permanent.
+2. Go to `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select this folder.
+3. Reload any open ServiceNow tab. Requires Chrome 111 or later (for `"world": "MAIN"`).
 
-Requires Chrome 111+ (uses `"world": "MAIN"` so the script can use ServiceNow's `g_form`).
+### Check it's running
 
-### Using it
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.7.2 loaded in …`.
 
-1. Turn the mode on with the floating **Sprint Plan Mode** button (bottom-right) or **Alt+Shift+S**.
-2. Open DevTools (F12) → Console and look for `[Sprint Plan Mode] loaded …` to confirm it's running.
+---
 
-## Configuration
+## Using it
 
-Edit the `CFG` block at the top of `content.js` (or of the installed userscript in Tampermonkey's editor; an update will overwrite your edits there):
+1. Open the Visual Task Board. Points, icons and totals appear on the cards.
+2. Turn Sprint Plan Mode on with the button at the bottom-right, or with **Alt+Shift+S**. The on/off setting is separate for each ServiceNow instance.
+3. Click **⇥** on a card, or open a story and click **Copy Story** in its top bar.
+4. Follow the **Next:** instructions in the status box:
+   1. **COPY (left):** set Points to the actual points, and add notes on progress in Work notes.
+   2. **ORIGINAL (right):** check Sprint (green) and Points (yellow), then click **Save**.
+   3. **COPY:** click **Update** to close it. That finishes the story.
 
-| Setting | Default | Purpose |
+If you update the copy without saving the original, the original reopens and gets the sprint change then.
+
+---
+
+## Settings
+
+Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this browser, separately for each ServiceNow instance.
+
+| Setting | Default |
+| --- | --- |
+| Points on cards | on |
+| One-line card footer | off |
+| Enhancement on cards | on |
+| Story size bar | on |
+| Missing-field icons | on |
+| Point totals | on |
+| Copy to next sprint (⇥) | on |
+| Side-by-side copy and original | on |
+| Condensed story form | on |
+| Sprint capacity (points) | 80 |
+
+Further options are in the `CFG` block at the top of `content.js`, or of the installed userscript (an update overwrites edits there):
+
+| `CFG` key | Default | Purpose |
 | --- | --- | --- |
+| `table` | `rm_story` | Story table |
 | `copyLinkText` | `["copy story"]` | Label of the copy UI action |
-| `closedStateLabels` | `["closed", "complete", "closed complete"]` | State option to choose on the copy (first match wins) |
-| `pointsField` / `sprintField` | `story_points` / `sprint` | Field names on the story table |
-| `autoClickCopy` | `false` | `true` = click Copy Story for you after a countdown (max one auto-click per minute) |
-| `copyDelayMs` | `3000` | Countdown length when `autoClickCopy` is on |
-| `condensedFields` | Scrum view's main fields | Fields kept visible in the condensed view |
-| `moveUnderDescription` | `work_notes`, `enhancement` | Fields brought up under Description in the condensed view |
-| `enhancementTable` | `rm_enhancement` | Table read for the Enhancement's short description |
-| `boardCards` | `true` | Points badge and ⇥ Copy to next sprint on board cards |
-| `noRolloverStates` | `/complete\|closed\|cancel/i` | States where ⇥ is hidden |
-| `boardTotals` | `true` | Point totals per column, swimlane and cell (visible cards only) |
-| `syncToOriginal` | `theme`, `product`, `enhancement`, `project` | Copied to the original when its field is empty |
-| `cardMissingFields` | Enhancement (E), Theme (T), Product (P) | Fields flagged with an icon on board cards when empty |
-| `sideBySide` | `true` | Show the copy (left) and original (right) side by side |
-| `notesField` | `work_notes` | Field used for the copy's notes on progress |
-| `requiredFields` | `enhancement`, `theme`, `product`, `project` | Fields to flag when empty (never blocks) |
-| `copyGuardMs` | 12 hours | A story copied within this time is never copied again; the status bar offers **Copy again** |
+| `closedStateLabels` | `["closed", "complete", "closed complete"]` | State to set on the copy (first match wins) |
+| `pointsField` / `sprintField` / `notesField` | `story_points` / `sprint` / `work_notes` | Field names |
+| `autoClickCopy` | `false` | Click Copy Story automatically after a countdown (at most once per minute) |
+| `copyGuardMs` | 12 hours | A story copied within this time isn't copied again without confirmation |
+| `requiredFields` | enhancement, theme, product, project | Outlined red on forms when empty |
+| `cardMissingFields` | Enhancement (E), Theme (T), Product (P) | Icons on cards when empty |
+| `syncToOriginal` | theme, product, enhancement, project | Filled on the original from the copy when empty there |
+| `condensedFields` / `moveUnderDescription` | the Scrum view's main fields / work_notes, enhancement | Condensed form |
+| `noRolloverStates` | `/complete\|closed\|cancel/i` | States without ⇥ or missing-field icons |
+| `boardCards` / `boardTotals` / `sideBySide` | `true` | Master switches |
 
-It runs on any ServiceNow instance (`*.service-now.com` and `*.servicenowservices.com`). If yours uses a custom domain, add it to `matches` in `manifest.json`. On every other page the script stays idle: it only acts on story forms while the mode is on.
+---
 
-## How the next sprint is found
+## What it touches
 
-1. Same assignment group as the current sprint, earliest `start_date` after the current one (Table API, using the session token).
-2. Fallback: a sprint whose name is the current name's trailing `YYYY-MM-DD` + 14 days.
-3. If neither is found, the Sprint field is highlighted yellow for you to pick manually.
+Verified against the v3.7.2 code; line numbers refer to `content.js`.
 
-Field names were not checked against a live instance; adjust `CFG` if something isn't found.
+**Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
-## Editing the code
+**Network:** only the ServiceNow instance the page is on, through relative `/api/now/table/…` URLs with the signed-in user's session token (`g_ck`, the same token ServiceNow's own pages use). **No other hosts, no analytics, no AI services.** Every request therefore runs with the user's own permissions (ACLs).
 
-`content.js` is the source. `sprint-plan-mode.user.js` is the same code with a Tampermonkey header. After changing `content.js`, rebuild the userscript and bump `@version` in it (and `version` in `manifest.json`) so Tampermonkey picks up the update:
+| Table | Read | Written |
+| --- | --- | --- |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1326); `work_notes` (only the fallback notes box, line 1013) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 561) | — |
+| `rm_enhancement` | number, short description | — |
 
-```bash
-{ sed '/^\/\/ Generated from content.js/q' sprint-plan-mode.user.js; echo; cat content.js; } > tmp.user.js && mv tmp.user.js sprint-plan-mode.user.js
-```
+**Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
+
+**Stored in the browser:**
+- **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours, fields marked "not needed", the current step, and this tab's history. The history includes story numbers, short descriptions, and the first 90 characters of any work notes you added.
+- **Cookies:** two, `sn_spm_on` and `sn_spm_copied` (story numbers), which back up the on/off setting and the copy guard. Like all cookies for the instance, they're sent to the ServiceNow instance with its requests.
+
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). One Angular `scope.$eval` (line 1363) runs the board link's **own** `ng-click` expression to open a story's form.
+
+**Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
+
+---
+
+## Safeguards
+
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 33).
+- **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 1695).
+- **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
+- **Never overwrites** a non-empty field on the original when filling from the copy.
+- **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
+- **Fails soft:** if the board's markup changes and a part can't be found, that part simply isn't shown.
+
+---
+
+## Troubleshooting
+
+- **Nothing appears:** check the console for `[Sprint Plan Mode] … loaded`. If it's missing, check that the userscript manager is allowed to run userscripts and that the address ends in `service-now.com`.
+- **Old behaviour after an update:** Tampermonkey may still be running the old version. Open the install link, click **Update**, then reload.
+- **A red warning about another Sprint Plan Mode:** remove the older copy from `chrome://extensions` or the Tampermonkey dashboard.
+- **Something looks out of place on the board:** switch that part off in ⚙, and report it with a screenshot.
+- **The mode turns itself off:** v2.3.1 and later also keep the setting in a cookie, and the console logs every change to it along with what caused it.
+
+---
+
+## Development
+
+- `content.js` is the source; `sprint-plan-mode.user.js` is the same code with a Tampermonkey header.
+- After changing `content.js`, rebuild the userscript and bump `@version` in it and `version` in `manifest.json`:
+
+  ```bash
+  { sed '/^\/\/ Generated from content.js/q' sprint-plan-mode.user.js; echo; cat content.js; } > tmp.user.js && mv tmp.user.js sprint-plan-mode.user.js
+  ```
+
+- **Testing:** changes were tested in headless Chromium against mock pages that reproduce the board, popup and form structure captured from a live instance: the frames, the `div.modal` layer, `li.vtb-card`, the number link's handlers, and the footer's styles. **These test scripts aren't in this repository yet**, so they can't be re-run from here; see [IT-REVIEW.md](IT-REVIEW.md).
+- **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
+
+---
+
+## Known limitations
+
+- **Depends on ServiceNow's page structure** (class names such as `li.vtb-card`, `div.modal-dialog` and `vtb-card-component_meta_last`) and on internals (`openClassicFormDialog` via the number link's `ng-click`, and jQuery's event data). A ServiceNow upgrade can break parts of it; most parts then simply don't show.
+- **Tested against mocks, not an automated test suite.** Several issues were only found on the live board; see the history below.
+- **The one-line card footer is off by default** until it's confirmed on the live board.
+- **Audit trail:** changes are recorded under the user's name, with nothing marking that the script assisted.
+
+---
+
+## Version history
+
+Highlights only; see the repository's pull requests for details.
+
+| Version | Change |
+| --- | --- |
+| 3.7.x | One-line card footer (off by default); sizes relative to the board's text |
+| 3.6.x | Enhancement short description under card titles |
+| 3.5.0 | Original's empty Theme, Product, Enhancement and Project filled from the copy |
+| 3.4.x | Total pills, story size bar, settings panel; ⇥ opens the form through the number link's own handler |
+| 3.3.x | Point totals; badges stay with the mode off |
+| 3.0–3.2 | Board cards: points badge, ⇥ Copy to next sprint, missing-field icons |
+| 2.9.x | Active original popup, condensed form, Work notes moved up, original kept open when the copy is deleted |
+| 2.4–2.8 | Copy Story button, status box and history, side-by-side popups |
+| 2.3.x | **Fix for a copy loop in v2.1–2.2** (Copy Story was auto-clicked repeatedly); older copies switched off; mode kept on across reloads |
+| 2.0–2.2 | Userscript and extension; runs on any ServiceNow instance |
