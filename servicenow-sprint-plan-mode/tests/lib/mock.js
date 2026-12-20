@@ -28,7 +28,7 @@ function seedDb() {
       items: [["Write the spec", false], ["Review with the team", true], ["Sign-off", false]] },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
     STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B",
-      checklist: [2, 2], items: [["Build", true], ["Test", true]],
+      checklist: [2, 2], items: [["Build", true], ["Test", true]], journal: { count: 2, daysAgo: 45 },
       labels: [["Urgent", "rgb(39, 142, 252)", "rgb(31, 113, 201)"], ["Ops review", "rgb(113, 226, 121)", "rgb(90, 180, 96)"]] },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
   };
