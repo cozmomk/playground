@@ -226,6 +226,10 @@ function attach(page, db, log) {
       const hits = ids.map((id) => [id, db[id.replace("_id", "")]]).filter(([, r]) => r && r.journal);
       if (p.includes("/stats/")) return json(hits.map(([id, r]) => ({ groupby_fields: [{ field: "element_id", value: id }],
         stats: { count: String(r.journal.count), max: { sys_created_on: stamp(r.journal.daysAgo) } } })));
+      if (/\bvalue\b/.test(u.searchParams.get("sysparm_fields") || "")) {   // the last note, for the tooltip
+        const one = /element_id=(\w+)/.exec(q), r = one && db[one[1].replace("_id", "")];
+        return json(r && r.journal ? [{ value: r.journal.text || "<p>Waiting on the vendor &amp; legal</p>", sys_created_on: stamp(r.journal.daysAgo), sys_created_by: "kim.k" }] : []);
+      }
       return json(hits.flatMap(([id, r]) => Array.from({ length: r.journal.count }, (_, i) => ({ element_id: id, sys_created_on: stamp(r.journal.daysAgo + i) }))));
     }
     // Checklist items (sketch layout tooltips); refused when db.checklistDenied

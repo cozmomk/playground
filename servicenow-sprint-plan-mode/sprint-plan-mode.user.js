@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.15.1
+// @version      3.16.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.15.1";
+  const VERSION = "3.16.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1604,6 +1604,67 @@
       .finally(() => { notesBusy = false; });
   };
 
+  // ---- Last work note tooltip (sketch card layout only) ----------------------------------
+  // Hovering (or focusing) the work-note pill shows the newest work note: who wrote it, when, and
+  // its text (up to 400 characters). Read only at that moment, for that one story, and kept in
+  // memory for this page only; it's shown as plain text, never as HTML.
+  const lastNote = {};   // story sys_id -> { at, by, text } | { error }
+  let noteTip = null, noteTipFor = null;
+  const plainNote = (v) => {
+    const t = String(v || "").replace(/\[\/?code\]/gi, "");
+    if (!/[<&]/.test(t)) return t.trim();
+    try { return (new DOMParser().parseFromString(t, "text/html").body.textContent || "").trim(); } catch { return t.trim(); }
+  };
+  const fetchLastNote = (id) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
+      encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`) +
+      "&sysparm_fields=value,sys_created_on,sys_created_by&sysparm_limit=1")
+    .then((rows) => { const r = (rows || [])[0]; return r ? { at: parseUtc(r.sys_created_on), by: String(r.sys_created_by || ""), text: plainNote(r.value) } : { at: 0, by: "", text: "" }; });
+  const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
+  const showNoteTip = (anchor, num) => {
+    const info = cardInfo[num];
+    const id = info && info.id;
+    if (!id || !/^\w+$/.test(id)) return;
+    hideNoteTip();
+    noteTipFor = anchor;
+    noteTip = mk(document, "div", "", "position:fixed;z-index:2147483646;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
+      `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:12px/1.4 ${FONT};` +
+      "white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none");
+    noteTip.className = "spm-ui spm-note-tip";
+    noteTip.setAttribute("role", "tooltip");
+    document.body.appendChild(noteTip);
+    const place = () => {
+      if (!noteTip) return;
+      const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
+      const top = r.bottom + 6 + t.height > innerHeight ? r.top - 6 - t.height : r.bottom + 6;
+      noteTip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - t.width - 4))}px`;
+      noteTip.style.top = `${Math.max(4, top)}px`;
+    };
+    const ni = noteInfo[id] || {};
+    const fill = (n) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const when = n && n.at ? new Date(n.at) : ni.last ? new Date(ni.last) : null;
+      const days = when ? Math.max(0, Math.floor((Date.now() - when) / 864e5)) : null;
+      const head = mk(document, "div", "", "font-weight:600;margin-bottom:2px");
+      head.textContent = "Last work note" + (n && n.by ? ` · ${n.by}` : "") +
+        (when ? ` · ${when.toLocaleDateString()} (${days === 0 ? "today" : `${days} days ago`})` : "");
+      const body = mk(document, "div");
+      if (!n) body.textContent = "Loading…";
+      else if (n.error) body.textContent = `Couldn't read the note's text (${n.error}).`;
+      else body.textContent = n.text ? (n.text.length > 400 ? n.text.slice(0, 400).trimEnd() + "…" : n.text) : "(no text)";
+      const foot = mk(document, "div", "", "margin-top:4px;color:" + C.muted);
+      foot.textContent = `${ni.count || 0} work note${ni.count === 1 ? "" : "s"} on ${num}` +
+        (days !== null && days > CFG.staleNoteDays ? ` · none in the last ${CFG.staleNoteDays} days` : "");
+      noteTip.replaceChildren(head, body, foot);
+      place();
+    };
+    const cached = lastNote[id];
+    if (cached && (cached.error || !ni.last || cached.at >= ni.last)) { fill(cached); return; }
+    fill(null);
+    fetchLastNote(id)
+      .then((n) => { lastNote[id] = n; fill(n); })
+      .catch((err) => { lastNote[id] = { error: err.message }; fill(lastNote[id]); });
+  };
+
   // ---- Checklist item names (sketch card layout only) -------------------------------------
   // Read-only: the names of each story's checklist items and whether they're done, for the boxes'
   // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
@@ -1781,6 +1842,10 @@
         const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.4em;padding:0 .6em;" +
           "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;white-space:nowrap");
         act.className = "spm-sk-activity";
+        act.tabIndex = 0;   // hover or focus: the last work note in a tooltip
+        const tipOn = () => showNoteTip(act, foot.dataset.num), tipOff = () => hideNoteTip(act);
+        act.addEventListener("mouseenter", tipOn); act.addEventListener("focus", tipOn);
+        act.addEventListener("mouseleave", tipOff); act.addEventListener("blur", tipOff);
         const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.6em;padding:0 .35em;" +
           "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.3");
         notes.className = "spm-sk-notes";
@@ -1805,7 +1870,7 @@
         const c = ni ? ni.count : 0;
         notes.style.display = c ? "inline-flex" : "none";
         if (notes.textContent !== String(c)) notes.textContent = String(c);
-        notes.title = `${c} work note${c === 1 ? "" : "s"}`;
+        notes.dataset.count = String(c);
       }
       if (age) {
         const days = ni && ni.last ? Math.max(0, Math.floor((Date.now() - ni.last) / 864e5)) : null;
@@ -1825,8 +1890,8 @@
           act.style.borderColor = stale ? "#e0a800" : "";
           act.style.display = (ni && ni.count) || days !== null ? "inline-flex" : "none";
         }
-        age.title = days === null ? "" : `Last work note: ${new Date(ni.last).toLocaleString()}` +
-          (stale ? ` (more than ${CFG.staleNoteDays} days ago)` : "");
+        if (act) act.setAttribute("aria-label", `${ni ? ni.count : 0} work notes` + (days === null ? "" : `, the last ${txt === "today" ? "today" : `${days} days ago`}`) +
+          (stale ? `, more than ${CFG.staleNoteDays} days` : "") + ". Hover or focus to read it.");
       }
     }
 
