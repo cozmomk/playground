@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.13.0
+// @version      3.14.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.13.0";
+  const VERSION = "3.14.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -247,7 +247,8 @@
       li.vtb-card:hover > .spm-roll,li.vtb-card:focus-within > .spm-roll{opacity:.9}
       li.vtb-card.spm-sketch .sn-card-component_summary,li.vtb-card.spm-sketch .sn-card-component_records,
       li.vtb-card.spm-sketch .sn-card-component_checklist,li.vtb-card.spm-sketch .vtb-compact-sla-checklist,
-      li.vtb-card.spm-sketch .vtb-card-component_meta_last{display:none !important}
+      li.vtb-card.spm-sketch .vtb-card-component_meta_last,li.vtb-card.spm-sketch .sn-card-component_labels{display:none !important}
+      li.vtb-card.spm-sketch{overflow:visible !important}li.vtb-card.spm-sketch.spm-sk-tabbed{margin-top:1.5em !important}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper{display:flex !important;align-items:baseline;gap:.4em;padding-right:1.7em}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper > .sn-card-component_headline{flex:1 1 auto;min-width:0}
       li.vtb-card.spm-sketch .vtb-card-component-meta-wrapper{display:flex !important;flex-direction:row !important;
@@ -1639,11 +1640,18 @@
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar");
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
+  };
+  // Dark or white text, whichever reads better on a label's colour
+  const inkOn = (color) => {
+    const m = /(\d+)\D+(\d+)\D+(\d+)/.exec(String(color || ""));
+    if (!m) return C.text;
+    const [r, g, b] = m.slice(1, 4).map((v) => { v = Number(v) / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? C.text : "#fff";
   };
   const shortNum = (num) => num.replace(/^\D+0*/, "") || "0";
   const shareColor = (share) => (share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor");
@@ -1673,6 +1681,39 @@
         });
         head.insertBefore(n, headline);
       }
+    }
+
+    // Labels as tabs above the card, from the board's own label dots (their colour and name)
+    const labBox = card.querySelector(".sn-card-component_labels");
+    const labels = labBox ? [...labBox.querySelectorAll(".sn-card-component-label")].map((e) => ({
+      name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(),
+      bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor, border: e.style.borderColor || "" })) : [];
+    const more = labBox ? [...labBox.children].filter((e) => !e.classList.contains("sn-card-component-label") && e.textContent.trim())
+      .map((e) => e.textContent.trim()).join(" ") : "";
+    let tabs = card.querySelector(":scope > .spm-sk-tabs");
+    if (!labels.length) { tabs?.remove(); card.classList.remove("spm-sk-tabbed"); }
+    else {
+      if (!tabs) {
+        tabs = mk(document, "div", "", "position:absolute;bottom:100%;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
+          "align-items:flex-end;pointer-events:auto");
+        tabs.className = "spm-ui spm-sk-tabs";
+        stopCardEvents(tabs);
+        card.appendChild(tabs);
+      }
+      const key = JSON.stringify([labels, more]);
+      if (tabs.dataset.key !== key) {
+        tabs.dataset.key = key;
+        tabs.replaceChildren(...labels.map((l) => {
+          const t = mk(document, "span", l.name, `flex:0 1 auto;min-width:1.4em;max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
+            `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-bottom:0;` +
+            `border-radius:.4em .4em 0 0;background:${l.bg};color:${inkOn(l.bg)}`);
+          t.className = "spm-sk-tab";
+          t.title = l.name;
+          return t;
+        }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:.75em;line-height:1.3;" +
+          "border:1px solid currentColor;border-bottom:0;border-radius:.4em .4em 0 0;opacity:.75"), { className: "spm-sk-tab spm-sk-tab-more" })] : []));
+      }
+      card.classList.add("spm-sk-tabbed");
     }
 
     // Checklist boxes, from the board's own "N of M" checklist text (no extra request)

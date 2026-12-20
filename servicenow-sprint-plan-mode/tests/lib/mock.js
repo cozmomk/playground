@@ -28,7 +28,8 @@ function seedDb() {
       items: [["Write the spec", false], ["Review with the team", true], ["Sign-off", false]] },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
     STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B",
-      checklist: [2, 2], items: [["Build", true], ["Test", true]] },
+      checklist: [2, 2], items: [["Build", true], ["Test", true]],
+      labels: [["Urgent", "rgb(39, 142, 252)", "rgb(31, 113, 201)"], ["Ops review", "rgb(113, 226, 121)", "rgb(90, 180, 96)"]] },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
   };
 }
@@ -103,6 +104,8 @@ function boardPage(db) {
     <h3 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Card: ${esc(r.sd)}</h3>
     <div class="vtb-card-component-wrapper clearfix">
       <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold">${esc(r.sd)}</div></div>
+      ${r.labels ? `<div class="sn-card-component sn-card-component_labels" style="display:flex;align-items:center">${r.labels.map(([n, bg, bd]) =>
+        `<div class="sn-card-component-label sn-tooltip-basic" aria-label="${esc(n)}" data-original-title="${esc(n)}" style="width:10px;height:10px;border-radius:50%;margin-right:3px;border:1px solid;background-color: ${bg}; border-color: ${bd};"></div>`).join("")}</div>` : ""}
       <div class="sn-card-component sn-card-component_summary">Description of ${esc(r.sd)}</div>${r.checklist ? `
       <div class="sn-card-component sn-card-component_checklist"><div class="checklist-progress-indicator-row"><div class="checklist-text-value"><span class="icon icon-checkbox-checked"></span><span class="checklist-title">Checklist</span><span class="checklist-text-value ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div><div class="progress"><div class="progress-bar" style="width:${Math.round(100 * r.checklist[0] / r.checklist[1])}%"></div></div></div></div>` : ""}
       <div class="sn-card-component sn-card-component_records"><div class="sn-widget"><ul class="sn-widget-list sn-widget-list-table" style="padding:0;margin:0">
