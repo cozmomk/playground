@@ -255,8 +255,12 @@
       li.vtb-card.spm-sketch .vtb-card-component-meta-wrapper{display:flex !important;flex-direction:row !important;
         flex-wrap:nowrap !important;align-items:stretch !important;gap:.5em;min-width:0}
       li.vtb-card.spm-sketch .vtb-card-assignees-meta{display:flex !important;align-items:center;flex:0 0 auto;float:none !important;margin:0 !important}
-      li.vtb-card.spm-sketch.spm-sk-avatar .vtb-card-assignees-meta{border:1px solid color-mix(in srgb,currentColor 45%,transparent);
-        border-right:0;border-radius:1em 0 0 1em;padding:1px 2px 1px 1px;margin-right:-.5em !important}
+      li.vtb-card.spm-sketch.spm-sk-avatar .vtb-card-assignees-meta{border:1px solid color-mix(in srgb,currentColor 25%,transparent);
+        border-right:0;border-radius:1em 0 0 1em;padding:0 1px 0 0;margin-right:-.4em !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar{width:1.55em !important;height:1.55em !important;min-width:0 !important;
+        line-height:1.55em !important;background-size:cover !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar > *{width:100% !important;height:100% !important;background-size:cover !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
       li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
       li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:0 !important;right:0 !important;width:2.3em;height:2.3em;
         padding:.12em .22em 0 0 !important;border:0 !important;border-radius:0 .25em 0 0 !important;text-align:right;
@@ -1832,22 +1836,23 @@
         foot.dataset.num = num;
         foot.dataset.inst = INSTANCE;
         stopCardEvents(foot);
-        const pill = mk(document, "span", "", "position:relative;display:inline-flex;align-items:center;align-self:stretch;min-width:3.4em;" +
-          "justify-content:center;border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;" +
-          "padding:0 .6em;color:inherit;cursor:text;white-space:nowrap");
+        // Slim pills: as tall as the (reduced) avatar, with light borders
+        const pill = mk(document, "span", "", "position:relative;display:inline-flex;align-items:center;align-self:stretch;min-width:3em;" +
+          "justify-content:center;border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;" +
+          "padding:0 .5em;font-size:.9em;color:inherit;cursor:text;white-space:nowrap");
         pill.className = "spm-pts spm-sk-pts";
         pill.dataset.noBar = "1";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
-        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.4em;padding:0 .6em;" +
-          "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;white-space:nowrap");
+        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:.9em;" +
+          "border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;white-space:nowrap;cursor:help");
         act.className = "spm-sk-activity";
         act.tabIndex = 0;   // hover or focus: the last work note in a tooltip
         const tipOn = () => showNoteTip(act, foot.dataset.num), tipOff = () => hideNoteTip(act);
         act.addEventListener("mouseenter", tipOn); act.addEventListener("focus", tipOn);
         act.addEventListener("mouseleave", tipOff); act.addEventListener("blur", tipOff);
-        const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.6em;padding:0 .35em;" +
-          "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.3");
+        const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.4em;padding:0 .3em;" +
+          "border:1px solid color-mix(in srgb, currentColor 35%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.15");
         notes.className = "spm-sk-notes";
         const age = mk(document, "span", "", "display:none");
         age.className = "spm-sk-age";
