@@ -18,7 +18,7 @@ module.exports = async (check) => {
       return out;
     });
     const want = [
-      { section: "cards", keys: ["points", "sizeBar", "capacity", "enhTitle", "projectOnCards", "missing", "compactFooter", "rollover"] },
+      { section: "cards", keys: ["sketchCards", "points", "sizeBar", "capacity", "enhTitle", "projectOnCards", "missing", "compactFooter", "rollover"] },
       { section: "lanes", keys: ["totals"] },
       { section: "form", keys: ["sideBySide", "condensed"] }];
     check("three sections in order: board cards, columns and swimlanes, story form",

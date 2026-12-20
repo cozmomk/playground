@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.11.0**
+Current version: **3.12.0**
 
 ---
 
@@ -46,6 +46,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Project subheader** | The story's Project name under the Enhancement, only on cards whose story has a Project. |
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **One-line card footer** *(off by default)* | Avatar, icons, points, STRY number and age on one line. |
+| **Sketch card layout** *(off by default)* | A redesigned card: **#2076** (the short story number, which opens the form) before the title; the Enhancement and Project lines; the checklist as **boxes** (☑☑☐☐); a footer with the **avatar and points as one pill**, the **work-note count**, the **days since the last work note** (−15d) and **E T P** on the right; the size bar as a **meter on the card's left edge**; and ⇥ as a **corner** that's always visible while Sprint Plan Mode is on. The board's description, field rows, checklist bar, STRY number and "updated … ago" are hidden (not removed) while it's on. The one-line footer setting doesn't apply in this layout. Labels are left as the board shows them. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
 
@@ -53,7 +54,7 @@ Everything added to the board uses the board's own colours and font, and is size
 
 | Feature | What you see |
 | --- | --- |
-| **⇥ Copy to next sprint** | An icon in the top-right corner of each open card, shown while you hover over the card. One click opens the story's form and runs Copy Story, landing you in the side-by-side view. Hidden on Complete, Closed and Cancelled stories, and while the mode is off. |
+| **⇥ Copy to next sprint** | An icon in the top-right corner of each open card, shown while you hover over the card (always shown, as a corner, in the sketch card layout). One click opens the story's form and runs Copy Story, landing you in the side-by-side view. Hidden on Complete, Closed and Cancelled stories, on copies (titles starting "Copy of"), and while the mode is off. |
 | **Copy Story button** | A yellow **Copy Story** button in the form's top bar (ServiceNow's own action is in a menu). |
 | **Side-by-side view** | ServiceNow's popup moves to the **left** with the **COPY** ("Complete — work that was done"). The **ORIGINAL** ("Work planned") opens in a matching popup on the **right**. |
 | **Copy (left)** | State is set to Complete (green). Points and **Work notes** (labelled "Notes on progress or actions taken") are highlighted yellow. |
@@ -86,7 +87,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.11.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.12.0 loaded in …`.
 
 ---
 
@@ -110,7 +111,8 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 
 | Section | Setting | Default |
 | --- | --- | --- |
-| **Board cards** (mode on or off; ⇥ only while on) | Points on cards | on |
+| **Board cards** (mode on or off; ⇥ only while on) | Sketch card layout | off |
+| | Points on cards | on |
 | | Story size bar | on |
 | | Sprint capacity (points), the size bar's 100% | 80 |
 | | Enhancement on cards | on |
@@ -143,26 +145,27 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.11.0 code; line numbers refer to `content.js`.
+Verified against the v3.12.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
-**Network:** only the ServiceNow instance the page is on, through relative `/api/now/table/…` URLs with the signed-in user's session token (`g_ck`, the same token ServiceNow's own pages use). **No other hosts, no analytics, no AI services.** Every request therefore runs with the user's own permissions (ACLs).
+**Network:** only the ServiceNow instance the page is on, through relative `/api/now/table/…` URLs (and, with the sketch card layout on, `/api/now/stats/…`) with the signed-in user's session token (`g_ck`, the same token ServiceNow's own pages use). **No other hosts, no analytics, no AI services.** Every request therefore runs with the user's own permissions (ACLs).
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1369); `work_notes` (only the fallback notes box, line 1042) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 593) | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1374); `work_notes` (only the fallback notes box, line 1060) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 611) | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
+| `sys_journal_field` (**only with the sketch card layout on**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. **Never the notes' text** (line 1544). If both are refused, the count and age are left off | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
 **Stored in the browser:**
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
-- **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 144).
+- **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 146).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1417), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1391). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1422), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1396). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -170,13 +173,13 @@ Verified against the v3.11.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 1862).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2077).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 1788).
-- **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 62).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2003).
+- **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 64).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
-- **Fails soft, and says so:** if the board's or form's markup changes and a part can't be found, that part isn't shown, and the console shows one `[Sprint Plan Mode]` warning naming what's missing and the version (line 71).
+- **Fails soft, and says so:** if the board's or form's markup changes and a part can't be found, that part isn't shown, and the console shows one `[Sprint Plan Mode]` warning naming what's missing and the version (line 73).
 
 ---
 
@@ -205,7 +208,7 @@ Verified against the v3.11.0 code; line numbers refer to `content.js`.
   cd tests && npm install && npx playwright install chromium && npm test
   ```
 
-  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, the warnings when the board's layout changes, the `ng-click` check, and the settings sections. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, the warnings when the board's layout changes, the `ng-click` check, the settings sections, and the sketch card layout. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
 ---
@@ -225,6 +228,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.12.0 | Sketch card layout (off by default): #number, checklist boxes, left-edge size meter, avatar and points pill, work-note count and age, ⇥ corner; no ⇥ on "Copy of" stories |
 | 3.11.0 | Removed the Work notes rollover marker and its setting: ServiceNow's own history already records the copy and the sprint change |
 | 3.10.0 | Settings panel grouped into sections by where they apply: board cards, board columns and swimlanes, story form |
 | 3.9.1 | Security: ⇥ only acts on an `ng-click` that is exactly `openClassicFormDialog($event)`, calling that function directly instead of evaluating the attribute |

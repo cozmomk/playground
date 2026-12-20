@@ -19,7 +19,7 @@ async function start({ settings, seed } = {}) {
   }
   const page = await context.newPage();
   const db = seed || seedDb();
-  const log = { copies: [], patches: [], errors: [], warnings: [] };
+  const log = { copies: [], patches: [], errors: [], warnings: [], journal: [] };
   page.on("pageerror", (e) => log.errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "warning" && m.text().includes("[Sprint Plan Mode]")) log.warnings.push(m.text()); });
   await attach(page, db, log);

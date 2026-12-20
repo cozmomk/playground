@@ -23,7 +23,8 @@ const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Kahua Projec
 
 function seedDb() {
   return {
-    STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "PR1", enhancement: "E1", lane: "A" },
+    STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "PR1", enhancement: "E1", lane: "A",
+      checklist: [1, 3], journal: { count: 12, daysAgo: 15 } },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
     STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B" },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
@@ -100,8 +101,13 @@ function boardPage(db) {
     <h3 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Card: ${esc(r.sd)}</h3>
     <div class="vtb-card-component-wrapper clearfix">
       <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold">${esc(r.sd)}</div></div>
+      <div class="sn-card-component sn-card-component_summary">Description of ${esc(r.sd)}</div>${r.checklist ? `
+      <div class="sn-card-component sn-card-component_checklist"><div class="checklist-progress-indicator-row"><div class="checklist-text-value"><span class="icon icon-checkbox-checked"></span><span class="checklist-title">Checklist</span><span class="checklist-text-value ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div><div class="progress"><div class="progress-bar" style="width:${Math.round(100 * r.checklist[0] / r.checklist[1])}%"></div></div></div></div>` : ""}
+      <div class="sn-card-component sn-card-component_records"><div class="sn-widget"><ul class="sn-widget-list sn-widget-list-table" style="padding:0;margin:0">
+        <li style="list-style:none"><span class="sn-widget-list-table-cell">Assigned to</span> <span class="sn-widget-list-table-cell">Kim K</span></li></ul></div></div>
       <div class="vtb-card-component-meta-wrapper" style="color:rgb(110,118,128);font-size:12px">
-        <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><span>KK</span></div>
+        <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><div class="avatar-xs avatar-container sn-card-component-avatar" style="display:inline-block"><div class="avatar soloAvatar" style="width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center"><div class="sub-avatar"><span>KK</span></div></div></div></div>
+        <div class="sn-card-component sn-card-component_meta vtb-compact-sla-checklist">${r.checklist ? `<div class="vtb-checklist-compact"><span class="icon-checkbox-checked"></span><span class="ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div>` : ""}</div>
         <div class="sn-card-component sn-card-component_meta vtb-card-component_meta_last" style="text-align:right">
           <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
           <sn-time-ago class="sn-card-component-time" style="display:block"><time><span>2mo ago</span></time></sn-time-ago>
@@ -205,6 +211,17 @@ function attach(page, db, log) {
       }
       const r = row(n, db[n]);
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
+    }
+    // Work-note counts: the Aggregate API, or the Table API when that's refused (db.statsDenied)
+    if (p === "/api/now/stats/sys_journal_field" || p === "/api/now/table/sys_journal_field") {
+      const q = u.searchParams.get("sysparm_query") || "", ids = ((/element_idIN([^^]*)/.exec(q) || [])[1] || "").split(",");
+      log.journal.push({ path: p, query: q, fields: u.searchParams.get("sysparm_fields") || "" });
+      if (p.includes("/stats/") && db.statsDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const stamp = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 19).replace("T", " ");
+      const hits = ids.map((id) => [id, db[id.replace("_id", "")]]).filter(([, r]) => r && r.journal);
+      if (p.includes("/stats/")) return json(hits.map(([id, r]) => ({ groupby_fields: [{ field: "element_id", value: id }],
+        stats: { count: String(r.journal.count), max: { sys_created_on: stamp(r.journal.daysAgo) } } })));
+      return json(hits.flatMap(([id, r]) => Array.from({ length: r.journal.count }, (_, i) => ({ element_id: id, sys_created_on: stamp(r.journal.daysAgo + i) }))));
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(SPRINTS.S1);
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
