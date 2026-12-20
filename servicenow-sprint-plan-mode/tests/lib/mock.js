@@ -28,7 +28,7 @@ function seedDb() {
       items: [["Write the spec", false], ["Review with the team", true], ["Sign-off", false]] },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
     STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B",
-      checklist: [2, 2], items: [["Build", true], ["Test", true]], journal: { count: 2, daysAgo: 45 },
+      checklist: [2, 2], items: [["Build", true], ["Test", true]], journal: { count: 2, daysAgo: 45 }, photo: true,
       labels: [["Urgent", "rgb(39, 142, 252)", "rgb(31, 113, 201)"], ["Ops review", "rgb(113, 226, 121)", "rgb(90, 180, 96)"]] },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
   };
@@ -111,7 +111,8 @@ function boardPage(db) {
       <div class="sn-card-component sn-card-component_records"><div class="sn-widget"><ul class="sn-widget-list sn-widget-list-table" style="padding:0;margin:0">
         <li style="list-style:none"><span class="sn-widget-list-table-cell">Assigned to</span> <span class="sn-widget-list-table-cell">Kim K</span></li></ul></div></div>
       <div class="vtb-card-component-meta-wrapper" style="color:rgb(110,118,128);font-size:12px">
-        <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><div class="avatar-xs avatar-container sn-card-component-avatar" style="display:inline-block"><div class="avatar soloAvatar" style="width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center"><div class="sub-avatar"><span>KK</span></div></div></div></div>
+        <div class="sn-card-component sn-card-component_meta vtb-card-assignees-meta"><div class="avatar-xs avatar-container sn-card-component-avatar"><div class="avatar soloAvatar">${r.photo
+          ? `<div class="sub-avatar" style="background-image:linear-gradient(135deg,#c96,#753)"></div>` : `<div class="sub-avatar"><span>KK</span></div>`}</div></div></div>
         <div class="sn-card-component sn-card-component_meta vtb-compact-sla-checklist">${r.checklist ? `<div class="vtb-checklist-compact"><span class="icon-checkbox-checked"></span><span class="ng-binding">${r.checklist[0]} of ${r.checklist[1]}</span></div>` : ""}</div>
         <div class="sn-card-component sn-card-component_meta vtb-card-component_meta_last" style="text-align:right">
           <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
@@ -120,7 +121,12 @@ function boardPage(db) {
   const cell = (lane) => `<li id="lane_${lane}" class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
-  return `<!doctype html><html><body style="margin:0;background:#2b4a55;font:14px Arial">
+  return `<!doctype html><html><head><style>
+  /* avatar sizes as the board sets them: a fixed-size container around a fixed-size avatar */
+  .avatar-xs.avatar-container{display:inline-block;width:30px;height:30px;padding:3px;box-sizing:border-box;vertical-align:middle}
+  .avatar-xs .avatar{width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .avatar-xs .sub-avatar{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background-size:24px 24px;border-radius:50%}
+</style></head><body style="margin:0;background:#2b4a55;font:14px Arial">
 <div class="sn-vtb" style="position:absolute;inset:0">
   <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
