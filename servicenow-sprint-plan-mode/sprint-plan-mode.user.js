@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.15.0
+// @version      3.15.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.15.0";
+  const VERSION = "3.15.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -249,7 +249,7 @@
       li.vtb-card.spm-sketch .sn-card-component_summary,li.vtb-card.spm-sketch .sn-card-component_records,
       li.vtb-card.spm-sketch .sn-card-component_checklist,li.vtb-card.spm-sketch .vtb-compact-sla-checklist,
       li.vtb-card.spm-sketch .vtb-card-component_meta_last,li.vtb-card.spm-sketch .sn-card-component_labels{display:none !important}
-      li.vtb-card.spm-sketch{overflow:visible !important}li.vtb-card.spm-sketch.spm-sk-tabbed{margin-top:1.5em !important}
+      li.vtb-card.spm-sketch.spm-sk-tabbed{padding-top:1.45em !important}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper{display:flex !important;align-items:baseline;gap:.4em;padding-right:1.7em}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper > .sn-card-component_headline{flex:1 1 auto;min-width:0}
       li.vtb-card.spm-sketch .vtb-card-component-meta-wrapper{display:flex !important;flex-direction:row !important;
@@ -1684,7 +1684,9 @@
       }
     }
 
-    // Labels as tabs above the card, from the board's own label dots (their colour and name)
+    // Labels as tabs hanging from the card's top edge, from the board's own label dots (their
+    // colour and name). They're drawn inside the card, in room made at its top: the card's own
+    // overflow is never changed, because the board relies on it to size the card (v3.14.0 broke that).
     const labBox = card.querySelector(".sn-card-component_labels");
     const labels = labBox ? [...labBox.querySelectorAll(".sn-card-component-label")].map((e) => ({
       name: (e.getAttribute("aria-label") || e.getAttribute("data-original-title") || e.getAttribute("title") || "").trim(),
@@ -1695,8 +1697,8 @@
     if (!labels.length) { tabs?.remove(); card.classList.remove("spm-sk-tabbed"); }
     else {
       if (!tabs) {
-        tabs = mk(document, "div", "", "position:absolute;bottom:100%;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
-          "align-items:flex-end;pointer-events:auto");
+        tabs = mk(document, "div", "", "position:absolute;top:0;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
+          "align-items:flex-start;pointer-events:auto");
         tabs.className = "spm-ui spm-sk-tabs";
         stopCardEvents(tabs);
         card.appendChild(tabs);
@@ -1706,13 +1708,13 @@
         tabs.dataset.key = key;
         tabs.replaceChildren(...labels.map((l) => {
           const t = mk(document, "span", l.name, `flex:0 1 auto;min-width:1.4em;max-width:10em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;` +
-            `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-bottom:0;` +
-            `border-radius:.4em .4em 0 0;background:${l.bg};color:${inkOn(l.bg)}`);
+            `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
+            `border-radius:0 0 .4em .4em;background:${l.bg};color:${inkOn(l.bg)}`);
           t.className = "spm-sk-tab";
           t.title = l.name;
           return t;
         }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:.75em;line-height:1.3;" +
-          "border:1px solid currentColor;border-bottom:0;border-radius:.4em .4em 0 0;opacity:.75"), { className: "spm-sk-tab spm-sk-tab-more" })] : []));
+          "border:1px solid currentColor;border-top:0;border-radius:0 0 .4em .4em;opacity:.75"), { className: "spm-sk-tab spm-sk-tab-more" })] : []));
       }
       card.classList.add("spm-sk-tabbed");
     }
