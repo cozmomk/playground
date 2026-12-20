@@ -26,7 +26,8 @@ const look = (b) => b.evaluate(() => {
       stale: !!k.querySelector(".spm-sk-age.spm-sk-stale"), ageBg: k.querySelector(".spm-sk-activity") ? getComputedStyle(k.querySelector(".spm-sk-activity")).backgroundColor : "",
       act: (() => { const a = k.querySelector(".spm-sk-activity"), p = k.querySelector(".spm-sk-pts"); if (!vis(a) || !p) return null;
         const ar = a.getBoundingClientRect(), pr = p.getBoundingClientRect();
-        return { sameHeight: Math.abs(ar.height - pr.height) <= 1, sameRow: Math.abs(ar.top - pr.top) <= 1, inside: a.contains(k.querySelector(".spm-sk-notes")) && a.contains(k.querySelector(".spm-sk-age")) }; })(),
+        const avr = k.querySelector(".vtb-card-assignees-meta .avatar").getBoundingClientRect(), fs = parseFloat(getComputedStyle(k.querySelector(".vtb-card-component-meta-wrapper")).fontSize);
+        return { h: ar.height, avatar: avr.height, slim: avr.height <= fs * 1.6 && ar.height <= avr.height + 3, sameHeight: Math.abs(ar.height - pr.height) <= 1, sameRow: Math.abs(ar.top - pr.top) <= 1, inside: a.contains(k.querySelector(".spm-sk-notes")) && a.contains(k.querySelector(".spm-sk-age")) }; })(),
       missText: miss?.textContent, missRight: miss && meta ? meta.getBoundingClientRect().right - miss.getBoundingClientRect().right < 14 : false,
       meter: m ? { left: Math.round(m.getBoundingClientRect().left - r.left), share: m.dataset.share, h: m.firstChild.style.height } : null,
       corner: g ? { shown: getComputedStyle(g).display !== "none", opacity: getComputedStyle(g).opacity, topRight: Math.abs(g.getBoundingClientRect().top - r.top) < 3 && Math.abs(r.right - g.getBoundingClientRect().right) < 3 } : null };
@@ -49,6 +50,7 @@ module.exports = async (check) => {
     check("checklist as boxes: 1 of 3 ticked, under the subheaders; none without a checklist", s1.boxes === 3 && s1.done === 1 && s1.checkAfterSubs && s2.boxes === 0, { s1, s2 });
     check("footer: points right after the avatar, joined as one pill", s1.ptsAfterAvatar && s1.joined && s1.pts === "5 pts", s1);
     check("work-note count and age (12, −15d); none on a story without work notes", s1.notes === "12" && s1.age === "−15d" && s2.notes === null && s2.age === null, { s1, s2 });
+    check("slim footer: avatar about 1.5× the footer text, pills no taller than it", s1.act && s1.act.slim, s1.act);
     check("work-note count and age share one pill, as tall as the avatar|points pill", s1.act && s1.act.sameHeight && s1.act.sameRow && s1.act.inside && s2.act === null, { s1: s1.act, s2: s2.act });
     check("age turns amber after 30 days (−45d), not at −15d", s3.age === "−45d" && s3.stale && s3.ageBg === "rgb(255, 224, 138)" && !s1.stale, { s1: [s1.age, s1.stale], s3: [s3.age, s3.stale, s3.ageBg] });
     check("E/T/P at the right end of the footer", s2.missText === "EP" && s2.missRight, s2);
