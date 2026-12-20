@@ -55,6 +55,11 @@ module.exports = async (check) => {
     check("size meter on the card's left edge (5 of 80 points)", s1.meter && s1.meter.left <= 1 && s1.meter.share === "6.3", s1.meter);
     check("⇥ corner in the top-right, visible without hovering while the mode is on", s1.corner && s1.corner.shown && s1.corner.opacity === "1" && s1.corner.topRight, s1.corner);
     check("no ⇥ on the Complete story", s3.corner && !s3.corner.shown, s3.corner);
+    // v3.14.0 regression: the board sizes cards with overflow:hidden around floated content; the
+    // sketch layout must not change it, or every card collapses to its padding
+    const box = await b.evaluate(() => ["STRY0000001", "STRY0000002", "STRY0000003"].map((n) => { const k = document.getElementById(n + "_id");
+      return { n, overflow: getComputedStyle(k).overflow, card: k.getBoundingClientRect().height, content: k.querySelector(".vtb-card-component-wrapper").getBoundingClientRect().height }; }));
+    check("cards keep the board's overflow and still wrap their content", box.every((x) => x.overflow === "hidden" && x.card >= x.content), box);
     const reads = h.log.journal;
     check("work notes read as counts and dates only, never the notes' text", reads.length > 0 && reads.every((r) => !/value/.test(r.fields)) && reads[0].path.includes("/stats/"), reads);
     await h.page.screenshot({ path: process.env.SPM_SHOT || "/dev/null", clip: await b.evaluate(() => {

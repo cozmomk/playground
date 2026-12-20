@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.15.0**
+Current version: **3.15.1**
 
 ---
 
@@ -46,7 +46,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Project subheader** | The story's Project name under the Enhancement, only on cards whose story has a Project. |
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **One-line card footer** *(off by default)* | Avatar, icons, points, STRY number and age on one line. |
-| **Sketch card layout** *(off by default)* | A redesigned card: **#2076** (the short story number, which opens the form) before the title; the Enhancement and Project lines; the checklist as **boxes** (☑☑☐☐), each showing its item's name on hover, all filled **green** once the checklist is complete; a footer with the **avatar and points as one pill**, the **work-note count** and the **days since the last work note** (−15d) together in a second pill of the same height, which turns **amber** once the last work note is more than 30 days old (`staleNoteDays` in `CFG`), and **E T P** on the right; the size bar as a **meter on the card's left edge**; and ⇥ as a **corner** that's always visible while Sprint Plan Mode is on. The board's description, field rows, checklist bar, label dots, STRY number and "updated … ago" are hidden (not removed) while it's on. **Labels** become **tabs above the card**, each in the label's colour with its name (from the board's own label dots, no extra request). The one-line footer setting doesn't apply in this layout. |
+| **Sketch card layout** *(off by default)* | A redesigned card: **#2076** (the short story number, which opens the form) before the title; the Enhancement and Project lines; the checklist as **boxes** (☑☑☐☐), each showing its item's name on hover, all filled **green** once the checklist is complete; a footer with the **avatar and points as one pill**, the **work-note count** and the **days since the last work note** (−15d) together in a second pill of the same height, which turns **amber** once the last work note is more than 30 days old (`staleNoteDays` in `CFG`), and **E T P** on the right; the size bar as a **meter on the card's left edge**; and ⇥ as a **corner** that's always visible while Sprint Plan Mode is on. The board's description, field rows, checklist bar, label dots, STRY number and "updated … ago" are hidden (not removed) while it's on. **Labels** become **tabs hanging from the card's top edge**, each in the label's colour with its name (from the board's own label dots, no extra request). The one-line footer setting doesn't apply in this layout. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
 
@@ -87,7 +87,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.15.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.15.1 loaded in …`.
 
 ---
 
@@ -145,7 +145,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.15.0 code; line numbers refer to `content.js`.
+Verified against the v3.15.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -174,9 +174,9 @@ Verified against the v3.15.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2186).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2188).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2112).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2114).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 66).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -229,6 +229,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.15.1 | Fix: with the sketch layout on, cards lost their white background (v3.14.0 changed the card's `overflow`, which the board uses to size it). Label tabs now hang inside the card's top edge |
 | 3.15.0 | Sketch layout: work-note count and age in one pill, amber after 30 days without a work note |
 | 3.14.0 | Sketch layout labels: the board's label dots become coloured tabs with the label's name above the card |
 | 3.13.0 | Sketch layout checklist: item names on hover, the done items ticked in order, all green when complete |
