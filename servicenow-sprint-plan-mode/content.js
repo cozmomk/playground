@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.14.0";
+  const VERSION = "3.15.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -47,6 +47,7 @@
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
+    staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     // Filled in on the original from the copy, but only where the original's field is empty
@@ -1757,14 +1758,19 @@
         pill.className = "spm-pts spm-sk-pts";
         pill.dataset.noBar = "1";
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
-        const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.7em;padding:0 .4em;" +
-          "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.35");
+        // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
+        const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.4em;padding:0 .6em;" +
+          "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:1em;white-space:nowrap");
+        act.className = "spm-sk-activity";
+        const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.6em;padding:0 .35em;" +
+          "border:1px solid color-mix(in srgb, currentColor 45%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.3");
         notes.className = "spm-sk-notes";
-        const age = mk(document, "span", "", "display:none;opacity:.85");
+        const age = mk(document, "span", "", "display:none");
         age.className = "spm-sk-age";
+        act.append(notes, age);
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em;margin-left:auto");
         miss.className = "spm-miss spm-sk-miss";
-        foot.append(pill, notes, age, miss);
+        foot.append(pill, act, miss);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -1787,7 +1793,21 @@
         age.style.display = days === null ? "none" : "";
         const txt = days === null ? "" : days === 0 ? "today" : `−${days}d`;
         if (age.textContent !== txt) age.textContent = txt;
-        age.title = days === null ? "" : `Last work note: ${new Date(ni.last).toLocaleString()}`;
+        // Amber once the newest work note is older than CFG.staleNoteDays
+        const stale = days !== null && days > CFG.staleNoteDays;
+        age.classList.toggle("spm-sk-stale", stale);
+        age.style.display = days === null ? "none" : "";
+        age.style.fontWeight = stale ? "600" : "";
+        const act = age.parentElement;   // the whole pill turns amber
+        if (act) {
+          act.classList.toggle("spm-sk-stale", stale);
+          act.style.background = stale ? "#ffe08a" : "";
+          act.style.color = stale ? "#6b4700" : "";
+          act.style.borderColor = stale ? "#e0a800" : "";
+          act.style.display = (ni && ni.count) || days !== null ? "inline-flex" : "none";
+        }
+        age.title = days === null ? "" : `Last work note: ${new Date(ni.last).toLocaleString()}` +
+          (stale ? ` (more than ${CFG.staleNoteDays} days ago)` : "");
       }
     }
 
