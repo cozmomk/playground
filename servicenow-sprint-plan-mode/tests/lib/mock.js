@@ -24,9 +24,11 @@ const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Kahua Projec
 function seedDb() {
   return {
     STRY0000001: { sd: "Fake story", state: "1", pts: "5", sprint: "S1", theme: "", product: "P1", project: "PR1", enhancement: "E1", lane: "A",
-      checklist: [1, 3], journal: { count: 12, daysAgo: 15 } },
+      checklist: [1, 3], journal: { count: 12, daysAgo: 15 },
+      items: [["Write the spec", false], ["Review with the team", true], ["Sign-off", false]] },
     STRY0000002: { sd: "Second story", state: "1", pts: "3", sprint: "S1", theme: "T1", product: "", project: "", enhancement: "", lane: "B" },
-    STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B" },
+    STRY0000003: { sd: "Done story", state: "3", pts: "2", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "E1", lane: "B",
+      checklist: [2, 2], items: [["Build", true], ["Test", true]] },
     STRY0000004: { sd: "Hidden by filter", state: "1", pts: "13", sprint: "S1", theme: "T1", product: "P1", project: "", enhancement: "", lane: "A", hidden: true }
   };
 }
@@ -222,6 +224,14 @@ function attach(page, db, log) {
       if (p.includes("/stats/")) return json(hits.map(([id, r]) => ({ groupby_fields: [{ field: "element_id", value: id }],
         stats: { count: String(r.journal.count), max: { sys_created_on: stamp(r.journal.daysAgo) } } })));
       return json(hits.flatMap(([id, r]) => Array.from({ length: r.journal.count }, (_, i) => ({ element_id: id, sys_created_on: stamp(r.journal.daysAgo + i) }))));
+    }
+    // Checklist items (sketch layout tooltips); refused when db.checklistDenied
+    if (p === "/api/now/table/checklist_item") {
+      const q = u.searchParams.get("sysparm_query") || "", ids = ((/checklist\.documentIN([^^]*)/.exec(q) || [])[1] || "").split(",");
+      log.checklists.push({ query: q, fields: u.searchParams.get("sysparm_fields") || "" });
+      if (db.checklistDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      return json(ids.flatMap((id) => ((db[id.replace("_id", "")] || {}).items || []).map(([name, done], i) =>
+        ({ "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(SPRINTS.S1);
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
