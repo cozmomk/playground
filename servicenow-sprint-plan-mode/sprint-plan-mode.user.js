@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.12.0
+// @version      3.13.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.12.0";
+  const VERSION = "3.13.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -64,6 +64,7 @@
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
+    checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     // Filled in on the original from the copy, but only where the original's field is empty
     syncToOriginal: ["theme", "product", "enhancement", "project"],
@@ -1525,6 +1526,11 @@
       const missing = ids.filter((id) => !noteInfo[id]);
       if (missing.length) fetchNotes(missing);
       else if (Date.now() - notesAt > 60000) fetchNotes(ids);
+      const withList = [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+        .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
+      const unread = withList.filter((id) => !checkInfo[id]);
+      if (unread.length) fetchChecklists(unread);
+      else if (withList.length && Date.now() - checksAt > 60000) fetchChecklists(withList);
     }
   };
 
@@ -1596,6 +1602,38 @@
       .finally(() => { notesBusy = false; });
   };
 
+  // ---- Checklist item names (sketch card layout only) -------------------------------------
+  // Read-only: the names of each story's checklist items and whether they're done, for the boxes'
+  // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
+  const checkInfo = {};
+  let checksAt = 0, checksBusy = false, checksOff = false;
+  const fetchChecklists = (ids) => {
+    ids = ids.filter((id) => /^\w+$/.test(id));
+    if (checksOff || checksBusy || !ids.length) return;
+    checksBusy = true;
+    checksAt = Date.now();
+    const chunks = [];
+    for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist.documentIN${chunk.join(",")}^ORDERBYorder`)}` +
+        "&sysparm_fields=checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
+        .then((rows) => {
+          const got = {};
+          for (const r of rows || []) {
+            const doc = r["checklist.document"];
+            const id = doc && typeof doc === "object" ? doc.value : doc;
+            if (!id) continue;
+            (got[id] = got[id] || []).push({ name: String(r.name || "").trim(), done: String(r.complete) === "true" });
+          }
+          for (const id of chunk) checkInfo[id] = got[id] || [];
+        })), Promise.resolve())
+      .catch((err) => {
+        checksOff = true;
+        warnOnce("checklists", `Couldn't read checklist item names from ${CFG.checklistItemTable} (${err.message}); the boxes show without names`);
+      })
+      .finally(() => { checksBusy = false; });
+  };
+
   // ---- Sketch card layout ---------------------------------------------------------------
   // #2076 before the title · Enhancement and Project lines · checklist boxes · footer: avatar and
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
@@ -1648,17 +1686,27 @@
         ck = mk(document, "div", "", "display:flex;flex-wrap:wrap;gap:.25em;align-items:center;margin:.3em 0");
         ck.className = "spm-ui spm-sk-check";
       }
-      const key = `${done}/${total}`;
+      // Item names (and which ones are done) when they've been read and match the board's count;
+      // otherwise the first N boxes are ticked, as the board's "N of M" says
+      const items = checkInfo[info.id];
+      const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
+      const list = named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done }));
+      const all = done === total;
+      const key = `${done}/${total}|${named ? list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001") : ""}`;
       if (ck.dataset.key !== key) {
         ck.dataset.key = key;
         const shown = Math.min(total, 12);
-        ck.replaceChildren(...Array.from({ length: shown }, (_, i) => {
-          const box = mk(document, "span", i < done ? "✓" : "", "display:inline-flex;align-items:center;justify-content:center;" +
-            "width:1.05em;height:1.05em;border:1.5px solid currentColor;border-radius:.18em;font-size:.95em;line-height:1;opacity:.8");
-          box.className = i < done ? "spm-sk-box spm-sk-done" : "spm-sk-box";
+        ck.replaceChildren(...list.slice(0, shown).map((it, i) => {
+          const box = mk(document, "span", it.done ? "✓" : "", "display:inline-flex;align-items:center;justify-content:center;" +
+            "width:1.05em;height:1.05em;border:1.5px solid currentColor;border-radius:.18em;font-size:.95em;line-height:1;cursor:help;" +
+            (all ? `background:${C.copy};border-color:${C.copy};color:#fff` : "opacity:.8"));
+          box.className = it.done ? "spm-sk-box spm-sk-done" : "spm-sk-box";
+          box.title = (it.name || `Checklist item ${i + 1} of ${total}`) + (it.done ? " (done)" : "");
           return box;
-        }), ...(total > shown ? [mk(document, "span", `+${total - shown}`, "opacity:.7")] : []));
-        ck.title = `Checklist: ${done} of ${total} done`;
+        }), ...(total > shown ? [Object.assign(mk(document, "span", `+${total - shown}`, "opacity:.7"),
+          { title: list.slice(shown).map((it) => (it.done ? "✓ " : "☐ ") + (it.name || "item")).join("\n") })] : []));
+        ck.classList.toggle("spm-sk-complete", all);
+        ck.title = all ? `Checklist complete (${total} of ${total})` : `Checklist: ${done} of ${total} done`;
       }
       const subs = card.querySelectorAll(".spm-card-sub");
       const anchor = subs.length ? subs[subs.length - 1] : head;
