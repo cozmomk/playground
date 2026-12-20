@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.16.0
+// @version      3.16.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.16.0";
+  const VERSION = "3.16.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -257,9 +257,13 @@
       li.vtb-card.spm-sketch .vtb-card-assignees-meta{display:flex !important;align-items:center;flex:0 0 auto;float:none !important;margin:0 !important}
       li.vtb-card.spm-sketch.spm-sk-avatar .vtb-card-assignees-meta{border:1px solid color-mix(in srgb,currentColor 25%,transparent);
         border-right:0;border-radius:1em 0 0 1em;padding:0 1px 0 0;margin-right:-.4em !important}
-      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar{width:1.55em !important;height:1.55em !important;min-width:0 !important;
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar-container{width:auto !important;height:auto !important;min-width:0 !important;
+        min-height:0 !important;padding:0 !important;margin:0 !important;display:flex !important;align-items:center;justify-content:center;line-height:1}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar{margin:0 !important;padding:0 !important;display:flex !important;align-items:center;justify-content:center;width:1.55em !important;height:1.55em !important;min-width:0 !important;
         line-height:1.55em !important;background-size:cover !important}
-      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar > *{width:100% !important;height:100% !important;background-size:cover !important}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar > *{width:100% !important;height:100% !important;margin:0 !important;
+        background-size:cover !important;background-position:center !important;display:flex;align-items:center;justify-content:center}
+      li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar img{width:100% !important;height:100% !important;object-fit:cover;border-radius:50%}
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
       li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
       li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:0 !important;right:0 !important;width:2.3em;height:2.3em;

@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.16.0**
+Current version: **3.16.1**
 
 ---
 
@@ -87,7 +87,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.16.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.16.1 loaded in …`.
 
 ---
 
@@ -145,7 +145,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.16.0 code; line numbers refer to `content.js`.
+Verified against the v3.16.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -153,12 +153,12 @@ Verified against the v3.16.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1381); `work_notes` (only the fallback notes box, line 1067) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 618) | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1385); `work_notes` (only the fallback notes box, line 1071) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 622) | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with the sketch card layout on**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1556). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If refused, the tooltip says so | — |
-| `checklist_item` (**only with the sketch card layout on**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1660). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with the sketch card layout on**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1560). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If refused, the tooltip says so | — |
+| `checklist_item` (**only with the sketch card layout on**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1664). If refused, the boxes still show, unnamed | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
@@ -166,7 +166,7 @@ Verified against the v3.16.0 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 148).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1429), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1403). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1433), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1407). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -174,9 +174,9 @@ Verified against the v3.16.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2258).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2262).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2184).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2188).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 66).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -229,6 +229,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.16.1 | Fix: the slimmer footer only shrank the avatar image, not the board's avatar container, so the pills stayed tall and photos sat off-centre |
 | 3.16.0 | Sketch layout: the last work note in a tooltip on the work-note pill (read on hover only); slimmer footer: smaller avatar, lighter and shorter pills |
 | 3.15.1 | Fix: with the sketch layout on, cards lost their white background (v3.14.0 changed the card's `overflow`, which the board uses to size it). Label tabs now hang inside the card's top edge |
 | 3.15.0 | Sketch layout: work-note count and age in one pill, amber after 30 days without a work note |
