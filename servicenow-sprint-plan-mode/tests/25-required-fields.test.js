@@ -19,12 +19,13 @@ module.exports = async (check) => {
     const rows = () => h.page.evaluate((box) => [...document.querySelectorAll(`${box} [data-field]`)].map((r) => `${r.dataset.field}:${r.querySelector("input").checked}`), BOX);
     check("⚙ lists the three fields, all ticked", (await rows()).join() === "enhancement:true,theme:true,product:true", await rows());
 
-    await h.page.click(`${BOX} [data-field='theme'] input`);
+    await h.page.click(`${BOX} [data-field='theme']`);
     await h.until(async () => (await tags(b)).STRY0000001 === "", 5000, "theme off");
     check("untick Theme: the T tag goes", JSON.stringify(await tags(b)) === JSON.stringify({ STRY0000001: "", STRY0000002: "EP" }));
 
     const add = async (field, icon, label) => {
-      const inputs = await h.page.$$(`${BOX} input:not([type=checkbox])`);
+      if (await h.page.isVisible(`${BOX} button:text("+ Field")`)) await h.page.click(`${BOX} button:text("+ Field")`);
+      const inputs = await h.page.$$(`${BOX} .spm-add-field input`);
       await inputs[0].fill(field); await inputs[1].fill(icon); await inputs[2].fill(label);
       await h.page.click(`${BOX} button:text("Add")`);
     };

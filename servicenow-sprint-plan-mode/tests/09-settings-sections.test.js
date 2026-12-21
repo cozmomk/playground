@@ -1,6 +1,10 @@
-// ⚙ settings panel: options grouped under headings by where they apply (board cards, board
-// columns and swimlanes, story form), the capacity under the size bar, and changes still saved.
+// ⚙ settings panel (v3.28.0 redesign): three tabs by where things show up (Cards, Totals,
+// Rollover), one line per option with a switch, explanations in ⓘ tooltips, the capacity on the
+// Totals tab with the team figure, the last tab remembered, short enough to need no scrolling,
+// and changes still saved.
 const { start } = require("./lib/harness");
+
+const keysOf = (h) => h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings [data-tab] [data-key]")].map((n) => n.dataset.key));
 
 module.exports = async (check) => {
   const h = await start();
@@ -8,28 +12,41 @@ module.exports = async (check) => {
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-gear")), 5000, "gear");
     await h.page.click("#sn-spm-gear");
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
-    const layout = await h.page.evaluate(() => {
-      const out = []; let cur = null;
-      for (const n of document.getElementById("sn-spm-settings").children) {
-        if (n.classList.contains("spm-settings-section")) { cur = { section: n.dataset.section, title: n.firstChild.textContent, keys: [] }; out.push(cur); }
-        else if (cur && n.dataset.key) cur.keys.push(n.dataset.key);
-        else if (cur && n.querySelector("input[type=number]")) cur.keys.push("capacity");
-      }
-      return out;
+    const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
+    check("three tabs: Cards, Totals, Rollover", tabs.join() === "Cards,Totals,Rollover", tabs);
+    const want = { cards: ["cardStyle", "points", "sizeBar", "enhTitle", "projectOnCards", "rollover", "missing"],
+      totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], rollover: ["sideBySide", "condensed"] };
+    const got = {};
+    for (const id of ["cards", "totals", "rollover"]) {
+      await h.page.click(`#sn-spm-settings .spm-tab[data-tab='${id}']`);
+      got[id] = await keysOf(h);
+    }
+    check("each option sits on the tab where it shows up", JSON.stringify(got) === JSON.stringify(want), got);
+
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
+    const shape = await h.page.evaluate(() => {
+      const p = document.getElementById("sn-spm-settings"), rows = [...p.querySelectorAll("[data-tab] label[data-key]")];
+      return { height: Math.round(p.getBoundingClientRect().height), scrolls: p.scrollHeight > p.clientHeight + 1,
+        oneLine: rows.every((r) => r.getBoundingClientRect().height < 34), switches: rows.every((r) => r.querySelector("input.spm-switch")),
+        infos: p.querySelectorAll(".spm-info").length, noHints: !p.querySelector("[data-tab] .spm-hint") };
     });
-    const want = [
-      { section: "cards", keys: ["cardStyle", "points", "sizeBar", "capacity", "enhTitle", "projectOnCards", "missing", "rollover"] },
-      { section: "lanes", keys: ["totals", "capacityRings", "sprintTotal"] },
-      { section: "form", keys: ["sideBySide", "condensed"] }];
-    check("three sections in order: board cards, columns and swimlanes, story form",
-      JSON.stringify(layout.map((l) => l.section)) === JSON.stringify(want.map((w) => w.section)), layout);
-    check("each option sits under the section where it applies, capacity under the size bar",
-      want.every((w, i) => layout[i] && JSON.stringify(layout[i].keys) === JSON.stringify(w.keys)), layout);
-    await h.page.click("#sn-spm-settings [data-key='totals'] input");
+    check("short: no scrolling, one line per option, switches, no paragraphs (details in ⓘ)", shape.height < 520 && !shape.scrolls && shape.oneLine && shape.switches && shape.infos >= 3 && shape.noHints, shape);
+
+    await h.page.hover("#sn-spm-settings [data-key='points'] .spm-info");
+    await h.until(() => h.page.evaluate(() => /double-click to edit/i.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "info tooltip");
+    check("ⓘ shows the explanation on hover", true);
+
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='totals']");
+    await h.page.click("#sn-spm-settings [data-key='totals']");
     const saved = await h.page.evaluate(() => JSON.parse(localStorage.getItem("sn_spm_settings") || "{}").totals);
     check("changing an option still saves it", saved === false, saved);
-    await h.page.screenshot({ path: process.env.SPM_SHOT || "/dev/null", clip: await h.page.evaluate(() => {
-      const r = document.getElementById("sn-spm-settings").getBoundingClientRect(); return { x: r.x - 8, y: r.y - 8, width: r.width + 16, height: r.height + 16 }; }) }).catch(() => {});
+    await h.page.fill("#sn-spm-settings [data-key='capacity'] input", "60");
+    await h.page.press("#sn-spm-settings [data-key='capacity'] input", "Tab");
+    check("capacity per person is set on the Totals tab", await h.page.evaluate(() => JSON.parse(localStorage.getItem("sn_spm_settings")).capacity === 60));
+
+    await h.page.click("#sn-spm-gear"); await h.page.click("#sn-spm-gear");
+    check("the last tab is remembered", await h.page.evaluate(() => document.querySelector("#sn-spm-settings .spm-tab-on")?.dataset.tab === "totals"));
+    check("no problems: no banner", await h.page.evaluate(() => !document.querySelector("#sn-spm-settings .spm-health")));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };
