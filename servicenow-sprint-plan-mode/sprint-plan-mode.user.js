@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.29.0
+// @version      3.30.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.29.0";
+  const VERSION = "3.30.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -228,6 +228,8 @@
       options: [["none", "Board default (no theme)"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
+    { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
+    { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
@@ -364,6 +366,10 @@
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
+      li.vtb-card.spm-wrap-title .sn-card-component_headline{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;
+        -webkit-line-clamp:unset !important;max-height:none !important;height:auto !important;overflow-wrap:anywhere}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow{align-items:flex-start}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -629,11 +635,11 @@
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
   const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line",
-    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", totals: "Column and swimlane totals",
+    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["Text", ["wrapTitle", "wrapNote"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
   ];
@@ -1860,6 +1866,8 @@
         go.hidden = !show;   // the sketch layout's stylesheet sets display, so hide with [hidden] too
         go.disabled = !show;
       }
+      card.classList.toggle("spm-wrap-title", !!settings().wrapTitle);
+      card.classList.toggle("spm-wrap-note", !!settings().wrapNote);
       enhancementSubheader(card, leaf, info);
       if (settings().sketchCards) sketchCard(card, leaf, num, info);
       else unsketch(card);
@@ -1962,7 +1970,9 @@
   // "<date time> - <name> (Work notes)\n<text>\n\n<older entries…>"
   const newestJournalEntry = (display) => {
     const t = String(display || "");
-    const re = /^(.+?) - (.+?) \((?:Work notes|[^()\n]*)\)\s*$/gm;
+    // "<date time> - <name> (Work notes)", also with a bracketed note inside: "(Work notes (Internal Only))"
+    // (the date part must hold a digit, so a note line such as "Status - waiting (see ticket)" isn't taken for a header)
+    const re = /^([^\n]*?\d[^\n]*?) - (.+?) \((?:[^()\n]|\([^()\n]*\))*\)\s*$/gm;
     const first = re.exec(t);
     if (!first) return t.trim() ? { by: "", text: plainNote(t.split(/\n\s*\n/)[0]) } : null;
     const second = re.exec(t);
@@ -2079,17 +2089,16 @@
       if (!noteTip || noteTipFor !== anchor) return;
       const when = n && n.at ? new Date(n.at) : ni.last ? new Date(ni.last) : null;
       const days = when ? Math.max(0, Math.floor((Date.now() - when) / 864e5)) : null;
-      const head = mk(document, "div", "", "font-weight:600;margin-bottom:2px");
-      head.textContent = "Last work note" + (n && n.by ? ` · ${n.by}` : "") +
-        (when ? ` · ${when.toLocaleDateString()} (${days === 0 ? "today" : `${days} days ago`})` : "");
       const body = mk(document, "div");
       if (!n) body.textContent = "Loading…";
       else if (n.error) body.textContent = `Couldn't read the note's text (${n.error}).`;
-      else body.textContent = n.text ? (n.text.length > 400 ? n.text.slice(0, 400).trimEnd() + "…" : n.text) : "(no text)";
+      else body.textContent = n.text ? (n.text.length > 600 ? n.text.slice(0, 600).trimEnd() + "…" : n.text) : "(no text)";
       const foot = mk(document, "div", "", "margin-top:4px;color:" + C.muted);
-      foot.textContent = `${ni.count || 0} work note${ni.count === 1 ? "" : "s"} on ${num}` +
-        (days !== null && days > CFG.staleNoteDays ? ` · none in the last ${CFG.staleNoteDays} days` : "");
-      noteTip.replaceChildren(head, body, foot);
+      // the display name the note line shows, when known (the journal row only has the user ID)
+      const by = (noteTexts[id] && noteTexts[id].by) || (n && n.by);
+      foot.textContent = [by, when && when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }),
+        ni.count > 1 ? `${ni.count} work notes` : ""].filter(Boolean).join(" · ");
+      noteTip.replaceChildren(body, ...(foot.textContent ? [foot] : []));
       place();
     };
     const cached = lastNote[id];
@@ -3153,6 +3162,7 @@
   };
 
   const removeCardTools = () => {
+    document.querySelectorAll("li.vtb-card.spm-wrap-title, li.vtb-card.spm-wrap-note").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note"));
     document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
     document.querySelectorAll("li.vtb-card.spm-sketch").forEach(unsketch);
     document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));

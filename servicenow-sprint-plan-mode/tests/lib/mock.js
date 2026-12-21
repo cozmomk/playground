@@ -123,6 +123,7 @@ function boardPage(db) {
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
   return `<!doctype html><html><head><meta charset="utf-8"><style>
   /* avatar sizes as the board sets them: a fixed-size container around a fixed-size avatar */
+  .sn-card-component_headline{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .avatar-xs.avatar-container{display:inline-block;width:30px;height:30px;padding:3px;box-sizing:border-box;vertical-align:middle}
   .avatar-xs .avatar{width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .avatar-xs .sub-avatar{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background-size:24px 24px;border-radius:50%}
@@ -223,7 +224,7 @@ function attach(page, db, log) {
       log.noteTexts.push(ids.join(","));
       return json(ids.map((id) => { const r = db[id.replace("_id", "")]; if (!r) return null;
         const j = r.journal, who = r.assignee === "U2" ? "Ann Lee" : "Kim Kay";
-        return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes)\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes)\nAn older note\n\n` : "" }; }).filter(Boolean));
+        return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes (Internal Only))\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes (Internal Only))\nAn older note\n\n` : "" }; }).filter(Boolean));
     }
     if (p === "/api/now/table/sys_audit") {   // state changes (days in this step); refused when db.auditDenied
       log.audit.push(u.searchParams.get("sysparm_query") || "");
@@ -252,7 +253,7 @@ function attach(page, db, log) {
       }
       if ((u.searchParams.get("sysparm_fields") || "") === "work_notes") {   // journal history, as the Table API shows it
         log.journal.push({ path: p, query: "", fields: "work_notes" });
-        return json({ work_notes: db[n].journal ? "2026-02-02 09:15:00 - Kim Kay (Work notes)\nVendor confirmed the date.\nSecond line.\n\n2026-01-20 11:00:00 - Ann Lee (Work notes)\nOlder note\n\n" : "" });
+        return json({ work_notes: db[n].journal ? "2026-02-02 09:15:00 - Kim Kay (Work notes (Internal Only))\nVendor confirmed the date.\nSecond line.\n\n2026-01-20 11:00:00 - Ann Lee (Work notes (Internal Only))\nOlder note\n\n" : "" });
       }
       const r = row(n, db[n]);
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));

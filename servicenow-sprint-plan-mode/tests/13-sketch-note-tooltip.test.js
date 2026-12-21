@@ -15,9 +15,9 @@ module.exports = async (check) => {
     await h.until(() => b.evaluate(() => /vendor/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 4000, "tooltip");
     const tip = await b.evaluate(() => { const t = document.querySelector(".spm-note-tip"); return { text: t.textContent, html: t.innerHTML,
       below: t.getBoundingClientRect().top >= document.querySelector("[id='STRY0000001_id'] .spm-sk-activity").getBoundingClientRect().bottom }; });
-    check("tooltip shows author, age and the note's text", /Last work note · kim\.k · .*\(15 days ago\)/.test(tip.text) && tip.text.includes("Waiting on the vendor & legal"), tip.text);
+    check("tooltip: the note's text first, then who and when in one line (no repeated heading or age)", /^Waiting on the vendor & legal/.test(tip.text) && /kim\.k · (\w{3} \d{1,2}, \d{4}|\d{1,2} \w{3} \d{4})/.test(tip.text) && !/Last work note|days ago/.test(tip.text), tip.text);
     check("the note is shown as plain text, never as HTML", !/<p>/.test(tip.text) && !/<p>|&lt;p/.test(tip.html), tip.html);
-    check("footer gives the count", tip.text.includes("12 work notes on STRY0000001"), tip.text);
+    check("the count, once, when there's more than one note", tip.text.includes(" · 12 work notes") && !/on STRY/.test(tip.text), tip.text);
     const reads = h.log.journal.filter((r) => /value/.test(r.fields));
     check("one read, for that story only, newest note only", reads.length === 1 && /element_id=STRY0000001_id\^/.test(reads[0].query), reads);
     await h.page.mouse.move(1500, 880);
