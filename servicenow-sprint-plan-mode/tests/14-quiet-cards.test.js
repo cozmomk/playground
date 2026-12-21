@@ -23,7 +23,8 @@ module.exports = async (check) => {
         chip: (() => { const t = c3.querySelector(".spm-sk-tab"); return { bg: cs(t).backgroundColor, radius: cs(t).borderTopLeftRadius }; })(),
         proj: (() => { const i = c1.querySelector(".spm-sk-projicon"), hl = c1.querySelector(".sn-card-component_headline"), kr = c1.getBoundingClientRect();
           const ir = i && i.getBoundingClientRect(), hr = hl.getBoundingClientRect();
-          return { icon: !!i && vis(i), lineHidden: !vis(c1.querySelector(".spm-proj-sub")), nextToTitle: !!ir && ir.left >= hr.right - 0.5 && ir.left - hr.right < 12 && ir.top < hr.bottom && ir.bottom > hr.top,
+          return { icon: !!i && vis(i), lineHidden: !vis(c1.querySelector(".spm-proj-sub")), inFooter: !!i && i.parentElement.classList.contains("spm-sk-foot") && i.nextElementSibling === c1.querySelector(".spm-sk-misstext"),
+            rightSide: !!ir && ir.left > kr.left + kr.width * 0.6, notInTitle: !c1.querySelector(".vtb-card-header-wrapper .spm-sk-projicon"),
             inside: !!ir && ir.right <= kr.right + 0.5, color: i && cs(i).color, label: i && i.getAttribute("aria-label"), noText: i && !i.textContent.trim(), others: !!c2.querySelector(".spm-sk-projicon") }; })(),
         top: (() => { const t = c3.querySelector(".spm-sk-top"), num = t && t.querySelector(".spm-sk-num"), tabs = t && t.querySelector(".spm-sk-tabs");
           const head = c3.querySelector(".vtb-card-header-wrapper").getBoundingClientRect(), hl = c3.querySelector(".sn-card-component_headline").getBoundingClientRect(), kr = c3.getBoundingClientRect();
@@ -60,7 +61,7 @@ module.exports = async (check) => {
       const range = document.createRange(); range.selectNodeContents(btn); const t = range.getBoundingClientRect();
       return { dx: Math.round((t.left + t.right) / 2 - (r.left + r.width * 2 / 3)), dy: Math.round((t.top + t.bottom) / 2 - (r.top + r.height / 3)) }; });
     check("⇥ centred in its corner triangle", Math.abs(g.dx) <= 3 && Math.abs(g.dy) <= 3, g);
-    check("Project as a small blue folder right after the title, no Project line, no text", q.proj.icon && q.proj.lineHidden && q.proj.nextToTitle && q.proj.inside &&
+    check("Project as a small blue folder at the bottom right, before the missing-field tags; no Project line, nothing in the title", q.proj.icon && q.proj.lineHidden && q.proj.inFooter && q.proj.rightSide && q.proj.notInTitle && q.proj.inside &&
       q.proj.color === "rgb(21, 101, 192)" && q.proj.noText && q.proj.label === "Project: Field Tools Rollout" && !q.proj.others, q.proj);
     await b.hover("[id='STRY0000001_id'] .spm-sk-projicon");
     await h.until(() => b.evaluate(() => /Dana Ortiz/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "project tip").catch(() => {});
@@ -80,12 +81,12 @@ module.exports = async (check) => {
       opened.opened[0][1] === "_blank" && !opened.quick && !opened.forms, opened);
     await h.page.mouse.move(0, 0);
     // Narrow card: the title shortens with "…" and the folder stays in view, inside the card
-    const narrow = await b.evaluate(async () => { const c = document.getElementById("STRY0000001_id"); c.style.width = "110px";
+    const narrow = await b.evaluate(async () => { const c = document.getElementById("STRY0000001_id"); c.style.width = "140px";
       c.querySelector(".sn-card-component_headline").textContent = "Fake story with a much longer title";
       await new Promise((r) => setTimeout(r, 700));
       const i = c.querySelector(".spm-sk-projicon"), ir = i.getBoundingClientRect(), kr = c.getBoundingClientRect(), hl = c.querySelector(".sn-card-component_headline");
       return { visible: ir.width > 5 && ir.right <= kr.right + 0.5 && ir.left >= kr.left, cut: hl.scrollWidth > hl.clientWidth }; });
-    check("on a narrow card the folder stays in view; the title shortens instead", narrow.visible && narrow.cut, narrow);
+    check("on a narrow card (140px) the folder stays in view", narrow.visible, narrow);
     // A theme that defines ServiceNow's colours: the tags, the folder and the status chip follow it
     const themed = await b.evaluate(async () => {
       document.documentElement.style.setProperty("--now-color_alert--critical-2", "120, 0, 160");

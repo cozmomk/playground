@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.32.0";
+  const VERSION = "3.33.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -361,10 +361,8 @@
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
       li.vtb-card.spm-quiet .spm-proj-sub{display:none !important}
-      li.vtb-card.spm-quiet .vtb-card-header-wrapper > .sn-card-component_headline{flex:0 1 auto}
-      li.vtb-card.spm-quiet.spm-wrap-title .vtb-card-header-wrapper{display:block !important}
-      li.vtb-card.spm-quiet.spm-wrap-title .vtb-card-header-wrapper > .sn-card-component_headline{display:inline !important}
-      li.vtb-card.spm-quiet.spm-wrap-title .spm-sk-projicon{vertical-align:-.05em;margin-left:.3em;margin-right:-.45em}
+      .spm-sk-foot > .spm-sk-projicon{margin-left:auto}.spm-sk-foot > .spm-sk-projicon ~ .spm-sk-misstext{margin-left:.35em !important}
+      .spm-rail-miss > .spm-sk-projicon{align-self:center}
       .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
       .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
@@ -2355,7 +2353,8 @@
       if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
     }
   };
-  // Quiet: the story's Project as a small folder after the title; its name shows on hover
+  // Quiet: the story's Project as a small folder with the indicators at the bottom right (in the
+  // Metric rail, with its E/T/P tags); the details show on hover
   const FOLDER_PATH = "M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z";
   // Its hover: name, number and phase, the project manager, and how long ago it started. Read on
   // the first hover, through the story's own Project field (no project table assumed), and kept
@@ -2412,11 +2411,13 @@
     const table = /^\w+$/.test(info.projectTable || "") ? info.projectTable : "pm_project";
     W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${info.projectId}`)}`, "_blank", "noopener");
   };
-  const projIcon = (card, head, headline, info, quiet, num) => {
+  const projIcon = (card, info, quiet, num) => {
     const all = card.querySelectorAll(".spm-sk-projicon");
     for (let k = 1; k < all.length; k++) all[k].remove();
     let el = all[0] || null;
-    const proj = quiet && head && headline && settings().projectOnCards ? (info.projectText || "").trim() : "";
+    const rail = card.classList.contains("spm-rail-on") && card.querySelector(":scope > .spm-rail .spm-rail-miss");
+    const foot = card.querySelector(".spm-sk-foot");
+    const proj = quiet && (rail || foot) && settings().projectOnCards ? (info.projectText || "").trim() : "";
     if (!proj) { el?.remove(); return; }
     if (!el || el.dataset.inst !== INSTANCE) {
       el?.remove();
@@ -2435,7 +2436,11 @@
       el.addEventListener("click", go);
       el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
     }
-    if (el.parentElement !== head || el.previousElementSibling !== headline) headline.after(el);
+    if (rail) { if (el.parentElement !== rail || el.nextElementSibling) rail.append(el); }
+    else {
+      const before = foot.querySelector(":scope > .spm-sk-misstext");
+      if (el.parentElement !== foot || el.nextElementSibling !== before) before ? before.before(el) : foot.append(el);
+    }
     const number = info.project && info.project !== proj ? info.project : "";
     if (el.dataset.name !== proj || (el.dataset.number || "") !== number) {
       el.dataset.name = proj; el.dataset.number = number; el.setAttribute("aria-label", `Project: ${proj}`);
@@ -2520,7 +2525,6 @@
     for (let k = 1; k < tops.length; k++) tops[k].remove();
     let top = tops[0] || null;
     if (quiet && headline) titleTooltip(card, headline, num);
-    projIcon(card, head, headline, info, quiet, num);
     if (!quiet || !head) top?.remove();
     else {
       if (!top) {
@@ -2836,14 +2840,18 @@
         const list = missingList(num, info), key = list.map((m) => m.field).join(",");
         if (rmiss.dataset.key !== key) {
           rmiss.dataset.key = key;
+          const keep = rmiss.querySelector(".spm-sk-projicon");
           rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
             `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
             `background:${C.red};color:#fff;font:700 .62em ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+          if (keep) rmiss.append(keep);
           rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
-          rmiss.style.display = list.length ? "flex" : "none";
         }
       }
     }
+    projIcon(card, info, quiet, num);
+    const rm = card.querySelector(":scope > .spm-rail .spm-rail-miss");
+    if (rm) rm.style.display = rm.children.length ? "flex" : "none";
   };
 
   // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
