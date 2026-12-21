@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.38.0
+// @version      3.38.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.38.0";
+  const VERSION = "3.38.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2924,19 +2924,18 @@
         const toggle = (e) => { e.preventDefault(); hideNoteTip(); toggleDrawer(card, leaf, num); };
         prog.addEventListener("click", toggle);
         prog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggle(e); });
-        // No checklist: a checklist-plus icon (on hover) that opens the story, where one is added
+        // No checklist: a checklist-plus icon (on hover) that opens the card the board's own way (its
+        // default view, where the checklist is shown and added; the story form doesn't show it)
         const addCk = mk(document, "span", "", "display:none;align-items:center;cursor:pointer");
         addCk.className = "spm-sk-addck";
         addCk.tabIndex = 0;
         addCk.setAttribute("role", "button");
-        addCk.setAttribute("aria-label", "Add a checklist: opens the story");
+        addCk.setAttribute("aria-label", "Add a checklist: opens the card");
         addCk.append(checklistPlusIcon());
-        stopCardEvents(addCk);
-        hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the story"]));
-        addCk.tabIndex = 0;
-        const openStory = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
-        addCk.addEventListener("click", openStory);
-        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openStory(e); });
+        for (const ev of ["dblclick", "dragstart"]) addCk.addEventListener(ev, (e) => e.stopPropagation());
+        hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the card"]));
+        addCk.addEventListener("click", () => hideNoteTip());   // the click goes on to the board's card click
+        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); hideNoteTip(); card.click(); } });
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
