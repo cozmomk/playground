@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.22.1";
+  const VERSION = "3.23.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -308,6 +308,7 @@
       li.vtb-card.spm-metric{padding-right:3.9em !important}
       li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
       li.vtb-card.spm-metric .spm-sk-top{margin-right:0 !important}
+      :is(header, li):has(> .spm-total-colbox){padding-right:var(--spm-colbox-room, 4.2em) !important}
       li.vtb-card.spm-metric.spm-rail-on .spm-sk-misstext{display:none !important}
       li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
       .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
@@ -2366,6 +2367,8 @@
   // measured from where the count actually is (independent of the header's own layout)
   const totalColumn = (header, countEl, value, title) => {
     if (!header || !countEl) return;
+    if (settings().metricCards && settings().points) { header.querySelector(":scope > .spm-total-col")?.remove(); columnBox(header, value, title); return; }
+    header.querySelector(":scope > .spm-total-colbox")?.remove();
     for (const old of header.querySelectorAll(".spm-total-col")) if (old.parentElement !== header) old.remove();
     if (getComputedStyle(header).position === "static") header.style.position = "relative";
     let t = header.querySelector(":scope > .spm-total-col");
@@ -2380,6 +2383,50 @@
     const left = Math.round(cr.right - hr.left);
     styleIf(t, pillCss() + `;position:absolute;top:50%;left:calc(${left}px + .7em);transform:translateY(-50%)`);
     fillPill(t, "col", value, title);
+  };
+  // Metric rail style: the column's total as a box at the header's right end, lined up with the
+  // cards' points column below it (a column sum you read straight down). The board's own ⋮ menu
+  // makes room on its left through header padding that applies only while the box is there.
+  const columnBox = (header, value, title) => {
+    if (getComputedStyle(header).position === "static") header.style.position = "relative";
+    let box = header.querySelector(":scope > .spm-total-colbox");
+    if (!box) {
+      box = mk(document, "span", "", "position:absolute;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;" +
+        "gap:.18em;border-left:1px solid color-mix(in srgb, currentColor 30%, transparent);line-height:1;color:inherit;pointer-events:auto");
+      box.className = "spm-ui spm-total spm-total-colbox";
+      stopCardEvents(box);
+      box.append(Object.assign(mk(document, "span", "", "font-size:1.3em;font-weight:700"), { className: "spm-n" }),
+        Object.assign(mk(document, "span", "", "font-size:.62em;text-transform:uppercase;letter-spacing:.07em;opacity:.8"), { className: "spm-u" }),
+        Object.assign(mk(document, "span", "", "position:relative;display:block;width:1.8em;height:.24em;border-radius:.12em;overflow:hidden;" +
+          "background:color-mix(in srgb, currentColor 25%, transparent)"), { className: "spm-colbox-bar" }));
+      box.lastChild.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
+      header.appendChild(box);
+    }
+    // line up with the points column of a card under this header
+    const hr = header.getBoundingClientRect();
+    const card = [...document.querySelectorAll("li.vtb-card")].find((c) => { const r = c.getBoundingClientRect(), x = (r.left + r.right) / 2; return r.width && x >= hr.left && x <= hr.right; });
+    const rail = card && card.querySelector(":scope > .spm-rail");
+    const right = card ? Math.max(0, Math.round(hr.right - card.getBoundingClientRect().right)) : 0;
+    const width = rail ? Math.round(rail.getBoundingClientRect().width) : 0;
+    const css = `right:${right}px;width:${width ? `${width}px` : "3.6em"}`;
+    if (box.dataset.pos !== css) {
+      box.style.right = `${right}px`; box.style.width = width ? `${width}px` : "3.6em";
+      header.style.setProperty("--spm-colbox-room", `calc(${width ? `${width}px` : "3.6em"} + ${right}px + .5em)`);
+      box.dataset.pos = css;
+    }
+    const v = Math.round(value * 10) / 10, cap = capacity(), share = (v / cap) * 100;
+    const key = `${v}|${cap}`;
+    if (box.dataset.key !== key) {
+      box.dataset.key = key;
+      box.querySelector(".spm-n").textContent = String(v);
+      box.querySelector(".spm-u").textContent = unit(v);
+      // a column is measured against the whole sprint: amber over 90%, red over 100% (as the sprint total)
+      const fill = box.querySelector(".spm-colbox-bar").firstChild, c = share > 100 ? C.red : share > 90 ? "#e0a800" : "currentColor";
+      fill.style.width = `${Math.min(100, Math.max(v > 0 ? share : 0, v > 0 ? 3 : 0))}%`;
+      fill.style.background = c === "currentColor" ? "currentColor" : c;
+      box.title = `${title}: ${v} ${unit(v)}, ${Math.round(share)}% of a ${cap}-point sprint`;
+      box.setAttribute("aria-label", box.title);
+    }
   };
   // Put header totals after the header's own count ("Draft 27 Σ 120 pts"): skip past numeric
   // siblings that follow the title (and, if there are none, ones next to its parent).
