@@ -188,7 +188,8 @@ function attach(page, db, log) {
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
     sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
-    assigned_to: allField(r.assignee || "U1", r.assignee === "U2" ? "Ann Lee" : "Kim Kay")
+    assigned_to: allField(r.assignee || "U1", r.assignee === "U2" ? "Ann Lee" : "Kim Kay"),
+    epic: allField(r.epic || "", r.epic ? "Payments epic" : "")
   });
   const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
   return page.context().route(`${HOST}/**`, async (route) => {
