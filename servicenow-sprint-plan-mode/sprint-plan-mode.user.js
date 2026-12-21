@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.34.1
+// @version      3.35.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.34.1";
+  const VERSION = "3.35.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -229,6 +229,7 @@
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "wrapTitle", label: "Wrap long titles", hint: "Show the whole card title on as many lines as it needs, instead of cutting it short with …", def: false },
+    { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
@@ -395,6 +396,22 @@
       li.vtb-card.spm-wrap-note .spm-sk-noterow{align-items:flex-start}
       li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:block;overflow-wrap:anywhere}
       li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-noteq{overflow:visible}
+      li.vtb-card.spm-quiet .spm-sk-top{font-size:11.5px;line-height:18px;margin-bottom:3px !important}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:11.5px;font-weight:500;opacity:.6 !important;letter-spacing:.01em}
+      li.vtb-card.spm-quiet .spm-sk-status{font-size:11px;font-weight:600;line-height:17px;padding:0 6px;border-radius:9px;letter-spacing:0;text-transform:none}
+      li.vtb-card.spm-quiet .spm-sk-step,li.vtb-card.spm-quiet .spm-sk-noterow .spm-sk-chip{font-size:11px;font-weight:600;line-height:17px;height:17px;padding:0 6px;border-radius:9px;
+        background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent);opacity:1;font-variant-numeric:tabular-nums}
+      li.vtb-card.spm-quiet .spm-sk-step[data-kind="age"]{background:none;padding:0;font-weight:500}
+      li.vtb-card.spm-quiet .spm-sk-step svg{width:10px;height:10px}
+      li.vtb-card.spm-quiet .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);
+        color:color-mix(in srgb, rgb(var(--spm-warn)) 42%, currentColor)}
+      li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-step.spm-sk-due,li.vtb-card.spm-quiet.spm-flat-ages .spm-sk-noterow.spm-sk-due .spm-sk-chip{
+        background:color-mix(in srgb, currentColor 8%, transparent);color:color-mix(in srgb, currentColor 72%, transparent)}
+      li.vtb-card.spm-quiet .sn-card-component_headline{font-size:15px !important;font-weight:600 !important;line-height:1.3 !important;letter-spacing:-.005em}
+      li.vtb-card.spm-quiet .spm-enh-sub{font-size:12px !important;line-height:1.35 !important;margin-top:2px !important;color:color-mix(in srgb, currentColor 62%, transparent) !important}
+      li.vtb-card.spm-quiet .spm-sk-noterow{font-size:12px;margin-top:7px;line-height:17px;gap:6px}
+      li.vtb-card.spm-quiet .spm-sk-composer{font-size:12px}
+      li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -660,11 +677,11 @@
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
   const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line",
-    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", totals: "Column and swimlane totals",
+    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["Text", ["wrapTitle", "wrapNote"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
   ];
@@ -1893,6 +1910,7 @@
       }
       card.classList.toggle("spm-wrap-title", !!settings().wrapTitle);
       card.classList.toggle("spm-wrap-note", !!settings().wrapNote);
+      card.classList.toggle("spm-flat-ages", settings().ageColors === false);
       enhancementSubheader(card, leaf, info);
       if (settings().sketchCards) sketchCard(card, leaf, num, info);
       else unsketch(card);
@@ -2418,6 +2436,11 @@
     const years = Math.round(days / 365.25 * 10) / 10;
     return `${years} years`;
   };
+  const statusHue = (s) => {
+    const t = String(s || "").toLowerCase();
+    return /green/.test(t) ? "rgb(var(--now-color_alert--positive-2, 46, 125, 50))" : /yellow|amber/.test(t) ? "rgb(var(--now-color_alert--warning-2, 224, 168, 0))"
+      : /red/.test(t) ? "rgb(var(--now-color_alert--critical-2, 198, 40, 40))" : "";
+  };
   const showProjectTip = (anchor, num) => {
     const info = cardInfo[num] || {};
     const name = (info.projectText || "").trim(), pid = info.projectId;
@@ -2427,29 +2450,40 @@
       const lines = [];
       const idLine = [info.project && info.project !== name ? info.project : "", p && p.phase ? `Phase: ${p.phase}` : ""].filter(Boolean).join(" · ");
       if (idLine) lines.push(mk(document, "div", idLine));
+      if (p && p.state) lines.push(mk(document, "div", `State: ${p.state}`));
       if (p && p.manager) lines.push(mk(document, "div", `Project manager: ${p.manager}`));
-      if (p && p.start) {
-        const when = new Date(p.start).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-        lines.push(mk(document, "div", `${p.startLabel} ${when} (${ageText(p.start)} ago)`));
-      }
+      if (p && p.start) lines.push(mk(document, "div", `${p.startLabel} ${fmtDay(p.start)} (${ageText(p.start)} ago)`));
+      if (p && p.end) lines.push(mk(document, "div", `Planned end: ${fmtDay(p.end)}`));
       if (!p) lines.push(mk(document, "div", "Loading…", "color:" + C.muted));
       else if (p.error) lines.push(mk(document, "div", `Couldn't read the project's details (${p.error}).`, "color:" + C.muted));
-      tip.replaceChildren(mk(document, "div", name || "Project", "font-weight:600"), ...lines,
+      // The status (Green / Yellow / Red) as a coloured dot before the name; the word is kept for screen readers
+      const head = mk(document, "div", "", "font-weight:600;display:flex;align-items:center;gap:6px");
+      const hue = p && p.status ? statusHue(p.status) : "";
+      if (hue) {
+        head.append(Object.assign(mk(document, "span", "", `flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:${hue}`), { className: "spm-proj-dot" }),
+          Object.assign(mk(document, "span", `Status ${p.status}: `), { className: "spm-visually-hidden" }));
+        head.lastChild.style.position = "absolute";
+      }
+      head.append(mk(document, "span", name || "Project"));
+      tip.replaceChildren(head, ...lines,
         mk(document, "div", "Project · click to open", "margin-top:4px;color:" + C.muted));
       placeTip(anchor);
     };
     if (!pid || !/^\w+$/.test(pid) || !info.id || !/^\w+$/.test(info.id)) { fill({}); return; }
     if (projInfo[pid]) { fill(projInfo[pid]); return; }
     fill(null);
-    const F = ["project.phase", "project.project_manager", "project.work_start", "project.start_date", "project.sys_created_on"];
+    // status: the project's Green / Yellow / Red field, "status" or "overall_health" depending on the instance
+    const F = ["project.phase", "project.state", "project.status", "project.overall_health", "project.project_manager", "project.work_start", "project.start_date",
+      "project.end_date", "project.sys_created_on"];
     api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
       .then((r) => {
         const v = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].value : r && r[f]) || "";
         const dv = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].display_value : r && r[f]) || "";
         const started = parseUtc(v("project.work_start")), planned = parseUtc(v("project.start_date")), created = parseUtc(v("project.sys_created_on"));
         const start = started || planned || created;
-        projInfo[pid] = { phase: dv("project.phase"), manager: dv("project.project_manager"), start,
-          startLabel: started ? "Started" : planned ? "Start date" : "Created" };
+        const status = [dv("project.status"), dv("project.overall_health")].find((x) => statusHue(x)) || "";
+        projInfo[pid] = { phase: dv("project.phase"), state: dv("project.state"), status, manager: dv("project.project_manager"), start,
+          startLabel: started ? "Started" : planned ? "Start date" : "Created", end: parseUtc(v("project.end_date")) };
         fill(projInfo[pid]);
       })
       .catch((err) => { projInfo[pid] = { error: err.message }; fill(projInfo[pid]); });
@@ -3445,7 +3479,7 @@
   };
 
   const removeCardTools = () => {
-    document.querySelectorAll("li.vtb-card.spm-wrap-title, li.vtb-card.spm-wrap-note").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note"));
+    document.querySelectorAll("li.vtb-card.spm-wrap-title, li.vtb-card.spm-wrap-note, li.vtb-card.spm-flat-ages").forEach((n) => n.classList.remove("spm-wrap-title", "spm-wrap-note", "spm-flat-ages"));
     document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
     document.querySelectorAll("li.vtb-card.spm-sketch").forEach(unsketch);
     document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));

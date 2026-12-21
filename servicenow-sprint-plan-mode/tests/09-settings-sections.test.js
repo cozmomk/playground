@@ -14,7 +14,7 @@ module.exports = async (check) => {
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
     check("three tabs: Cards, Totals, Rollover", tabs.join() === "Cards,Totals,Rollover", tabs);
-    const want = { cards: ["cardStyle", "points", "sizeBar", "enhTitle", "projectOnCards", "rollover", "wrapTitle", "wrapNote", "missing"],
+    const want = { cards: ["cardStyle", "points", "sizeBar", "enhTitle", "projectOnCards", "rollover", "wrapTitle", "wrapNote", "ageColors", "missing"],
       totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], rollover: ["sideBySide", "condensed"] };
     const got = {};
     for (const id of ["cards", "totals", "rollover"]) {
