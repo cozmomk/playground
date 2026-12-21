@@ -16,7 +16,7 @@ The same made-up sprint, first on a plain board and then with the script (Card s
 
 | Without | With |
 | --- | --- |
-| <img src="docs/images/card-before.png" width="400" alt="A plain board card: title, a label dot, description, checklist bar, assignee, story number"> | <img src="docs/images/card-after.png" width="400" alt="The same card with days in this step, the label's name, the enhancement, the latest work note, the checklist and an 8-point column"> |
+| <img src="docs/images/card-before.png" width="400" alt="A plain board card: title, a label dot, the assignee's initials, a checklist count, the story number and its age"> | <img src="docs/images/card-after.png" width="400" alt="The same card with days in this step, the label's name, the enhancement, the latest work note, the checklist and an 8-point column"> |
 
 The card now shows the points, how long the story has been in its current step (amber after 14 days), the enhancement it belongs to, the latest work note with its age, the label's name and a folder for its project.
 
@@ -46,9 +46,9 @@ The key facts sit along the top, acceptance criteria are in view, and work notes
 
 ### Moving unfinished work to the next sprint
 
-**Without:** open the story, find **Copy Story**, fill in the copy, then go back to the original and change its sprint.
+**Without:** open the story, scroll past the fields and notes to the **Copy Story** link, fill in the copy, then go back to the original and change its sprint.
 
-<img src="docs/images/rollover-before.png" alt="The story form in a popup, with Copy Story as a link near the bottom">
+<img src="docs/images/rollover-before.png" alt="The story form in a popup, with two columns of fields; the Copy Story link is further down, out of view">
 
 **With:** click **⇥** on the card (with Sprint Plan Mode on).
 
