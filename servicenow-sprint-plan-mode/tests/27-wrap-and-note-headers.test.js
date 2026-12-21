@@ -14,14 +14,19 @@ module.exports = async (check) => {
   const measure = () => h.board().evaluate((sel) => {
     const c = document.querySelector(sel), t = c.querySelector(".sn-card-component_headline"), n = c.querySelector(".spm-sk-notetext");
     const lines = (e) => { const cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; return Math.round(e.getBoundingClientRect().height / lh); };
-    return { note: n.textContent, titleCut: t.scrollWidth > t.clientWidth + 1, titleLines: lines(t), noteLines: lines(n), noteCut: n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1 };
+    return { note: n.textContent, titleCut: t.scrollWidth > t.clientWidth + 1, titleLines: lines(t), noteLines: lines(n), noteCut: n.scrollWidth > n.clientWidth + 1 || n.scrollHeight > n.clientHeight + 1,
+      folder: (() => { const i = c.querySelector(".spm-sk-projicon"), ir = i.getBoundingClientRect(), tr = t.getClientRects(), last = tr[tr.length - 1];
+        return { onLastLine: !!last && ir.top < last.bottom && ir.bottom > last.top, afterText: !!last && ir.left >= last.right - 0.5 && ir.left - last.right < 12, inside: ir.right <= c.getBoundingClientRect().right - 1,
+          noRoom: !!last && c.querySelector(".vtb-card-header-wrapper").getBoundingClientRect().right - last.right < ir.width + 6, nextLineStart: !!last && ir.top >= last.bottom - 1 && Math.abs(ir.left - t.getClientRects()[0].left) < 8 }; })(),
+      who: (() => { const w = c.querySelector(".spm-sk-notewho"), wr = w.getBoundingClientRect(), nr = n.getBoundingClientRect();
+        return { text: w.textContent, shown: wr.width > 4 && wr.right <= nr.right + 1 && wr.bottom <= nr.bottom + 1 }; })() };
   }, card);
   try {
     const b = h.board();
     await h.until(async () => /Requested a quote/.test((await measure()).note), 8000, "note line");
     const one = await measure();
     check("a header with a bracket inside is parsed: the line shows the note, not the date and name", /^“Requested a quote/.test(one.note) && !/Work notes|\d{4}-\d{2}-\d{2}/.test(one.note), one.note);
-    check("by default the title and the note are one line each, cut short", one.titleLines <= 1 && one.titleCut && one.noteLines <= 1, one);
+    check("by default the title and the note are one line each, cut short, the initials still shown", one.titleLines <= 1 && one.titleCut && one.noteLines <= 1 && one.who.shown, one);
 
     await h.page.click("#sn-spm-gear");
     await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
@@ -32,6 +37,9 @@ module.exports = async (check) => {
     const two = await measure();
     check("Wrap long titles: the whole title shows, on several lines", two.titleLines >= 2 && !two.titleCut, two);
     check("Wrap the note: the note takes up to three lines", two.noteLines >= 2 && two.noteLines <= 3, two);
+    check("wrapped, the Project folder follows the title's last word (or starts the next line when there's no room), inside the card",
+      two.folder.inside && ((two.folder.onLastLine && two.folder.afterText) || (two.folder.noRoom && two.folder.nextLineStart)), two.folder);
+    check("wrapped, the author's initials follow the note and stay in view", two.who.text === "– KK" && two.who.shown, two.who);
 
     await h.page.click("#sn-spm-settings [data-key='wrapTitle']");
     await h.page.click("#sn-spm-settings [data-key='wrapNote']");

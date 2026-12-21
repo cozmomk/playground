@@ -1,4 +1,4 @@
-// Quiet style: the latest work note as its own line, `2d “Met with stakeholders, got sign-off” · Kim Kay`,
+// Quiet style: the latest work note as its own line, `2d “Met with stakeholders, got sign-off” – KK` (the author's initials right after the quote),
 // with the age in a chip; the line is the button (click opens the story form, a speech-bubble icon
 // shows on hover); 14+ days without a note on a story in progress makes it soft amber with the icon
 // always shown; no notes yet reads "No work notes yet". The top line shows days in this step (from
@@ -18,7 +18,9 @@ const board = (audit) => {
 const look = (b) => b.evaluate(() => Object.fromEntries(["STRY0000001", "STRY0000002", "STRY0000003"].map((n) => {
   const c = document.getElementById(n + "_id"), row = c.querySelector(".spm-sk-noterow"), top = c.querySelector(".spm-sk-top");
   const vis = (e) => !!e && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
-  return [n, row && { chip: vis(row.querySelector(".spm-sk-chip")) ? row.querySelector(".spm-sk-chip").textContent : "", text: row.querySelector(".spm-sk-notetext").textContent + (row.querySelector(".spm-sk-notewho").textContent ? " " + row.querySelector(".spm-sk-notewho").textContent : ""),
+  return [n, row && { chip: vis(row.querySelector(".spm-sk-chip")) ? row.querySelector(".spm-sk-chip").textContent : "", text: row.querySelector(".spm-sk-noteq").textContent + (row.querySelector(".spm-sk-notewho").textContent ? " " + row.querySelector(".spm-sk-notewho").textContent : ""),
+    whoRight: (() => { const q = row.querySelector(".spm-sk-noteq").getBoundingClientRect(), w = row.querySelector(".spm-sk-notewho").getBoundingClientRect(); return !w.width || (w.left >= q.right - 0.5 && w.left - q.right < 10); })(),
+    label: row.getAttribute("aria-label"),
     whoWhole: (() => { const w = row.querySelector(".spm-sk-notewho"); return !w.textContent || w.scrollWidth <= w.clientWidth + 1; })(),
     due: row.classList.contains("spm-sk-due"), icon: vis(row.querySelector(".spm-sk-noteicon")), belowTitle: row.getBoundingClientRect().top > c.querySelector(".sn-card-component_headline").getBoundingClientRect().bottom,
     status: vis(top.querySelector(".spm-sk-status")) ? top.querySelector(".spm-sk-status").textContent : "", step: top.querySelector(".spm-sk-step").textContent,
@@ -32,10 +34,11 @@ module.exports = async (check) => {
     await h.until(async () => { const l = await look(b); return l.STRY0000001 && /Met with/.test(l.STRY0000001.text) && /here/.test(l.STRY0000002.step); }, 8000, "note lines");
     await h.wait(400);
     const l = await look(b);
-    check("the latest note as its own line: age chip, the note, the author", l.STRY0000001.chip === "2d" && l.STRY0000001.text === "“Met with stakeholders, got sign-off” · Kim Kay" && l.STRY0000001.belowTitle, l.STRY0000001);
+    check("the latest note as its own line: age chip, the note, the author", l.STRY0000001.chip === "2d" && l.STRY0000001.text === "“Met with stakeholders, got sign-off” – KK" && l.STRY0000001.belowTitle, l.STRY0000001);
+    check("the author's initials sit right after the quote; the full name is in the label", Object.values(l).every((x) => x.whoRight) && /, by Kim Kay/.test(l.STRY0000001.label), l);
     check("a recent note: calm, the icon hidden until hover", !l.STRY0000001.due && !l.STRY0000001.icon, l.STRY0000001);
-    check("the author is never cut off; the quote shortens instead", Object.values(l).every((x) => x.whoWhole), l);
-    check("14+ days without a note, in progress: soft amber with the icon shown", l.STRY0000002.chip === "19d" && l.STRY0000002.due && l.STRY0000002.icon && /Waiting on the storage quote” · Ann Lee/.test(l.STRY0000002.text), l.STRY0000002);
+    check("the initials are never cut off; the quote shortens instead", Object.values(l).every((x) => x.whoWhole), l);
+    check("14+ days without a note, in progress: soft amber with the icon shown", l.STRY0000002.chip === "19d" && l.STRY0000002.due && l.STRY0000002.icon && /Waiting on the storage quote” – AL/.test(l.STRY0000002.text), l.STRY0000002);
     check("no notes yet on a Draft story: plain 'No work notes yet', no nudge", l.STRY0000003.text === "No work notes yet" && !l.STRY0000003.chip && !l.STRY0000003.due, l.STRY0000003);
     check("days in this step from the audit history (3d, 21d), amber after 14", l.STRY0000001.step === "· 3d here" && l.STRY0000002.step === "· 21d here" && l.STRY0000002.stepDue && !l.STRY0000001.stepDue, l);
     check("a story never moved counts from its creation", /· \d+d here/.test(l.STRY0000003.step), l.STRY0000003.step);
