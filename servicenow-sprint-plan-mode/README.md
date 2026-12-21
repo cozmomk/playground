@@ -8,6 +8,56 @@ Current version: **3.49.1**
 
 ---
 
+## With and without the script
+
+The same made-up sprint, first on a plain board and then with the script (Card style **Metric rail**, the default on first load). The pictures come from the test suite's mock board, which copies ServiceNow's page structure and approximates its look; the names, stories and numbers are invented. Your own board's colours and card fields will differ.
+
+### A card
+
+| Without | With |
+| --- | --- |
+| <img src="docs/images/card-before.png" width="400" alt="A plain board card: title, a label dot, description, checklist bar, assignee, story number"> | <img src="docs/images/card-after.png" width="400" alt="The same card with days in this step, the label's name, the enhancement, the latest work note, the checklist and an 8-point column"> |
+
+The card now shows the points, how long the story has been in its current step (amber after 14 days), the enhancement it belongs to, the latest work note with its age, the label's name and a folder for its project.
+
+### The board
+
+**Without**
+
+<img src="docs/images/board-before.png" alt="A plain sprint board with four columns and a story count on each">
+
+**With**
+
+<img src="docs/images/board-after.png" alt="The same board with points on every card and column, a sprint total beside the title and capacity rings around people">
+
+You can see the sprint's total against the team's capacity, points per column, and a ring around each person showing their points against their own capacity. The red **T** and **P** tags mark stories with no Theme or Product, and the amber **17d** marks a story that has gone 17 days without a work note.
+
+### Opening a story
+
+**Without**
+
+<img src="docs/images/story-before.png" width="760" alt="The board's own card view: work notes and field changes mixed in one list">
+
+**With**
+
+<img src="docs/images/story-after.png" width="760" alt="The story view: key facts along the top, acceptance criteria, work notes on their own tab, and editable fields in the side column">
+
+The key facts sit along the top, acceptance criteria are in view, and work notes are separate from field changes. The story form's fields are in the side column, and you click a value to edit it. **Original view** switches back to the board's own layout.
+
+### Moving unfinished work to the next sprint
+
+**Without:** open the story, find **Copy Story**, fill in the copy, then go back to the original and change its sprint.
+
+<img src="docs/images/rollover-before.png" alt="The story form in a popup, with Copy Story as a link near the bottom">
+
+**With:** click **⇥** on the card (with Sprint Plan Mode on).
+
+<img src="docs/images/rollover-after.png" alt="The copy on the left set to Complete and the original on the right moved to the next sprint, with the next steps in a box at the bottom left">
+
+The copy and the original open side by side. The script has set the copy to Complete and the original to the next sprint (green). You check the points and add notes (yellow), then save both yourself.
+
+---
+
 ## Contents
 
 1. [What it does](#what-it-does)
@@ -238,6 +288,7 @@ Verified against the v3.49.1 code; line numbers refer to `content.js`.
   ```
 
   The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project folder, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, the work-note ladder, the quiet note line, wrapping, and writing a note on the card. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+- **README pictures:** after a change to how the script looks, retake them with `node tests/showcase/shoot.js` (or `… shoot.js card` for one pair). It uses the same mock with made-up data and writes to `docs/images/`. The "without" pictures are the same pages with the script left out.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
 ---
