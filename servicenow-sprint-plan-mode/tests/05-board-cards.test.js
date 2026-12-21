@@ -36,9 +36,9 @@ module.exports = async (check) => {
       await h.wait(300);
       return b.evaluate(() => { const c = document.getElementById("STRY0000001_id"), g = c.querySelector(":scope > .spm-roll");
         const cr = c.getBoundingClientRect(), gr = g.getBoundingClientRect();
-        return { topRight: gr.top - cr.top < 12 && cr.right - gr.right < 12, opacity: getComputedStyle(g).opacity, inFooter: !!c.querySelector(".spm-card-tools .spm-roll") }; }); };
+        return { topRight: gr.top - cr.top < 12 && cr.right - gr.right >= 12 && cr.right - gr.right < 30 && gr.width >= 24 && gr.height >= 24, opacity: getComputedStyle(g).opacity, inFooter: !!c.querySelector(".spm-card-tools .spm-roll") }; }); };
     const away = await corner(false), over = await corner(true);
-    check("⇥ sits in the card's top-right corner, not in the footer", over.topRight && !over.inFooter, over);
+    check("⇥ sits in the card's top-right, 12px+ in from the edge, at least 24px, not in the footer", over.topRight && !over.inFooter, over);
     check("⇥ appears only while hovering the card", away.opacity === "0" && Number(over.opacity) > 0.5, { away: away.opacity, over: over.opacity });
 
     await b.dblclick("[id='STRY0000002_id'] .spm-pts");

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.37.0
+// @version      3.38.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.37.0";
+  const VERSION = "3.38.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -232,6 +232,7 @@
     { section: "cards", key: "ageColors", label: "Highlight overdue ages", hint: "Quiet and Metric rail: the note's age and the time in step turn amber when overdue; off keeps them grey", def: true },
     { section: "cards", key: "wrapNote", label: "Wrap the note", hint: "Quiet and Metric rail: show the latest work note on up to three lines, instead of one", def: false },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
+    { section: "cards", key: "checklists", label: "Checklists", hint: "Quiet and Metric rail: the checklist bar and its drawer, and the add-checklist icon. Off for teams that don't use checklists (nothing is read from checklists then)", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
@@ -319,10 +320,13 @@
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .avatar img{width:100% !important;height:100% !important;object-fit:cover;border-radius:50%}
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
       li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
-      li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:0 !important;right:0 !important;width:2.3em;height:2.3em;
-        display:flex !important;align-items:center;justify-content:center;box-sizing:border-box !important;
-        padding:0 0 .77em .77em !important;border:0 !important;border-radius:0 .25em 0 0 !important;text-align:center;
-        clip-path:polygon(0 0,100% 0,100% 100%);background:color-mix(in srgb,currentColor 16%,transparent) !important;line-height:1}
+      li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:6px !important;right:14px !important;width:24px;height:24px;
+        display:flex !important;align-items:center;justify-content:center;box-sizing:border-box !important;font-size:13px !important;
+        padding:0 !important;border:0 !important;border-radius:6px !important;text-align:center;
+        background:color-mix(in srgb,currentColor 12%,transparent) !important;line-height:1}
+      /* ⇥: 14px in from the card's right edge (clear of a column's hover scrollbar), and a click area
+         6px larger than the button on every side but the scrollbar's */
+      li.vtb-card > .spm-roll::after{content:"";position:absolute;top:-6px;bottom:-6px;left:-6px;right:-2px}
       /* Quiet style (prototype): type and spacing instead of pills; colour only for exceptions */
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{align-items:center !important;gap:.65em}
       li.vtb-card.spm-quiet .spm-sk-foot{gap:.65em;color:color-mix(in srgb,currentColor 78%,transparent)}
@@ -693,12 +697,12 @@
   // ---- ⚙ Settings panel ---------------------------------------------------------
   // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
   // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
-  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line",
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line", checklists: "Checklists",
     rollover: "⇥ Copy to next sprint", missing: "Flag when empty", wrapTitle: "Wrap long titles", wrapNote: "Wrap the note", ageColors: "Highlight overdue ages", totals: "Column and swimlane totals",
     sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
     sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
   const TABS = [
-    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover"]], ["Text", ["wrapTitle", "wrapNote", "ageColors"]], ["", ["missing"]]] },
     { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
     { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
   ];
@@ -1938,7 +1942,7 @@
       if (missing.length) fetchNotes(missing);
       else if (Date.now() - notesAt > 60000) fetchNotes(ids);
       if (settings().quietCards) { fetchNoteTexts(ids); fetchStateDates(ids); }
-      const withList = [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
+      const withList = settings().checklists === false ? [] : [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
       if (unread.length) fetchChecklists(unread);
@@ -2759,7 +2763,7 @@
     else {
       if (!top) {
         top = mk(document, "div", "", "display:flex;align-items:center;justify-content:flex-start;gap:.5em;min-width:0;" +
-          "line-height:1.25;margin:0 1.9em .05em 0");
+          "line-height:1.25;margin:0 44px .05em 0");
         top.className = "spm-ui spm-sk-top";
         stopCardEvents(top);
       }
@@ -2835,7 +2839,9 @@
     const m = src && /(\d+)\D+(\d+)/.exec(src.textContent);
     let ck = card.querySelector(".spm-sk-check");
     let ckState = null;   // for the quiet style's footer progress bar
-    if (!m || !Number(m[2])) ck?.remove();
+    const checklistsOn = settings().checklists !== false;
+    if (!checklistsOn) card.querySelector(".spm-sk-ckdrawer")?.remove();
+    if (!checklistsOn || !m || !Number(m[2])) ck?.remove();
     else {
       const total = Number(m[2]), saved = checkInfo[info.id];
       const local = !!(saved && checkEdited[info.id] && Date.now() - checkEdited[info.id] < 5 * 60 * 1000 && saved.length === total);
@@ -2974,7 +2980,7 @@
         }
       }
       const addCkEl = foot.querySelector(".spm-sk-addck");
-      if (addCkEl) addCkEl.dataset.on = !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
+      if (addCkEl) addCkEl.dataset.on = checklistsOn && !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
       drawerFill(card, num, info, ckState);
       if (missText) {
         const list = missingList(num, info);
@@ -3120,8 +3126,9 @@
     go.dataset.inst = INSTANCE;
     go.title = "Copy to next sprint: opens this story and starts the rollover side by side";
     go.setAttribute("aria-label", `Copy ${num} to next sprint`);
-    go.style.cssText = "position:absolute;top:.4em;right:.4em;z-index:2;padding:0 .45em;font-size:.9em;line-height:1.35;" +
-      "color:inherit;background:inherit;border:1px solid currentColor;border-radius:.25em;cursor:pointer";
+    go.style.cssText = "position:absolute;top:6px;right:14px;z-index:2;min-width:24px;height:24px;padding:0 .35em;font-size:13px;line-height:1;" +
+      "display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;" +
+      "color:inherit;background:inherit;border:1px solid currentColor;border-radius:6px;cursor:pointer";
     stopCardEvents(go);
     card.appendChild(go);
     return go;

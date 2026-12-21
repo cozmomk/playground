@@ -57,10 +57,14 @@ module.exports = async (check) => {
     check("#number sits right above the title, with only the card's own top padding above it", q.topGap.numToTitle <= 4 && q.topGap.aboveNum <= 12, q.topGap);
     check("a card with labels has no extra space at the top (same as one without)", Math.abs(q.labelledGap - q.topGap.aboveNum) <= 2, { labelled: q.labelledGap, plain: q.topGap.aboveNum });
     await h.turnOn(); await h.wait(700);
-    const g = await b.evaluate(() => { const btn = document.querySelector("[id='STRY0000001_id'] > .spm-roll"), r = btn.getBoundingClientRect();
+    const g = await b.evaluate(() => { const c = document.getElementById("STRY0000001_id"), btn = c.querySelector(":scope > .spm-roll"), r = btn.getBoundingClientRect(), kr = c.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(btn); const t = range.getBoundingClientRect();
-      return { dx: Math.round((t.left + t.right) / 2 - (r.left + r.width * 2 / 3)), dy: Math.round((t.top + t.bottom) / 2 - (r.top + r.height / 3)) }; });
-    check("⇥ centred in its corner triangle", Math.abs(g.dx) <= 3 && Math.abs(g.dy) <= 3, g);
+      const hit = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === btn || btn.contains(e)); };
+      return { dx: Math.round((t.left + t.right) / 2 - (r.left + r.right) / 2), dy: Math.round((t.top + t.bottom) / 2 - (r.top + r.bottom) / 2), w: r.width, h: r.height,
+        inset: Math.round(kr.right - r.right), edgeFree: !hit(kr.right - 4, r.top + r.height / 2),
+        bigger: hit(r.left - 4, r.top + r.height / 2) && hit(r.left + r.width / 2, r.bottom + 4) && hit(r.left + 2, r.top + 2) && hit(r.right - 2, r.bottom - 2) }; });
+    check("⇥ is a 24px button, its glyph centred, 12px+ in from the card's right edge (clear of a column's scrollbar)", g.w >= 24 && g.h >= 24 && Math.abs(g.dx) <= 2 && Math.abs(g.dy) <= 2 && g.inset >= 12 && g.edgeFree, g);
+    check("⇥ takes clicks a little beyond its edges, so it's easy to hit", g.bigger, g);
     check("Project as a small blue folder at the bottom right, before the missing-field tags; no Project line, nothing in the title", q.proj.icon && q.proj.lineHidden && q.proj.inFooter && q.proj.rightSide && q.proj.notInTitle && q.proj.inside &&
       q.proj.color === "rgb(21, 101, 192)" && q.proj.noText && q.proj.label === "Project: Field Tools Rollout" && !q.proj.others, q.proj);
     await b.hover("[id='STRY0000001_id'] .spm-sk-projicon");
