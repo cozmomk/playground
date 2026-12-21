@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.21.0
+// @version      3.22.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.21.0";
+  const VERSION = "3.22.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -66,6 +66,8 @@
     sprintTotalAnchor: "",                        // CSS selector of the board title for the sprint total; empty = find it
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
+    freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
+    notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
     // Tiny icons on board cards when these are empty (hover: "Missing …"); same states hidden as above
     // Filled in on the original from the copy, but only where the original's field is empty
@@ -313,6 +315,12 @@
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
+      .spm-sk-activity.spm-sk-fresh{color:${C.copy} !important}
+      .spm-sk-activity.spm-sk-fresh::before{content:"";width:.45em;height:.45em;border-radius:50%;background:currentColor;flex:0 0 auto}
+      li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{align-self:center}
+      /* crowded footers: the points and pills keep their size; the missing-fields text gives way */
+      li.vtb-card.spm-sketch .spm-sk-foot > :not(.spm-sk-misstext){flex-shrink:0 !important}
+      li.vtb-card.spm-sketch .spm-sk-misstext{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
       /* Metric rail: points column on the right */
       li.vtb-card.spm-metric{padding-right:3.9em !important}
       li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
@@ -2066,7 +2074,20 @@
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
         const missText = mk(document, "span", "", `display:none;margin-left:auto;color:${C.red};font-weight:600;white-space:nowrap`);
         missText.className = "spm-sk-misstext";
-        foot.append(pill, prog, act, miss, missText);
+        // No work notes yet, on a story in progress: an open slot that opens the form to write one
+        const add = mk(document, "span", "+ Add first note", "display:none;align-items:center;padding:0 .55em;border:1px dashed #d9a441;" +
+          "border-radius:.8em;background:#fff8e6;color:#a15c00;font-weight:600;white-space:nowrap;cursor:pointer;line-height:1.35");
+        add.className = "spm-sk-addnote";
+        add.tabIndex = 0;
+        add.title = "No work notes yet: open the story to add one";
+        stopCardEvents(add);
+        const openForm = (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+        add.addEventListener("click", openForm);
+        add.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openForm(e); });
+        // No work notes yet where none are expected (Draft, Ready, finished): quiet text
+        const none = mk(document, "span", "no notes", "display:none;opacity:.6;white-space:nowrap");
+        none.className = "spm-sk-nonote";
+        foot.append(pill, prog, act, add, none, miss, missText);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -2092,7 +2113,7 @@
         const list = missingList(num, info);
         missText.dataset.on = list.length ? "1" : "";
         const t = list.length ? `No ${list.map((x) => x.label).join(" · ")}` : "";
-        if (missText.textContent !== t) missText.textContent = t;
+        if (missText.textContent !== t) { missText.textContent = t; missText.title = t ? `Missing: ${list.map((x) => x.label).join(", ")}` : ""; }
       }
       const ni = noteInfo[info.id];
       const notes = foot.querySelector(".spm-sk-notes"), age = foot.querySelector(".spm-sk-age");
@@ -2122,6 +2143,15 @@
         }
         if (act) act.setAttribute("aria-label", `${ni ? ni.count : 0} work notes` + (days === null ? "" : `, the last ${txt === "today" ? "today" : `${days} days ago`}`) +
           (stale ? `, more than ${CFG.staleNoteDays} days` : "") + ". Hover or focus to read it.");
+        // The ladder: fresh notes look best (green); none at all on a story in progress is an open
+        // slot, at least as noticeable as stale notes; none where they're not expected stays quiet
+        const fresh = days !== null && days <= CFG.freshNoteDays;
+        if (act) act.classList.toggle("spm-sk-fresh", fresh);
+        const known = !!ni, empty = known && !ni.count && days === null;
+        const expected = !CFG.notesNotExpected.test(info.stateLabel || "");
+        const add = foot.querySelector(".spm-sk-addnote"), none = foot.querySelector(".spm-sk-nonote");
+        if (add) add.style.display = empty && expected ? "inline-flex" : "none";
+        if (none) none.style.display = empty && !expected ? "" : "none";
       }
     }
 
@@ -2464,7 +2494,13 @@
       if (!anchor) { box.remove(); return; }
       if (box.nextElementSibling !== anchor) anchor.before(box);
     }
-    const key = `${stories.length}|${pts}|${cap}|${hidden}`;
+    // stories in progress with no work notes yet (only once the counts have been read)
+    const silent = stories.filter((c) => {
+      const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"), ci = a && cardInfo[a.textContent.trim()];
+      const ni = ci && noteInfo[ci.id];
+      return ni && !ni.count && !CFG.notesNotExpected.test(ci.stateLabel || "");
+    }).length;
+    const key = `${stories.length}|${pts}|${cap}|${hidden}|${silent}`;
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     const big = (t) => mk(document, "b", t, "font-size:1.25em;font-weight:700");
@@ -2476,6 +2512,7 @@
     box.replaceChildren(
       mk(document, "span", "", ""), bar, pct);
     box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
+    if (silent > 0) box.append(Object.assign(mk(document, "span", `· ${silent} in progress with no notes`, "color:#a15c00"), { className: "spm-sprint-silent" }));
     if (hidden > 0) box.append(muted(`(filtered: ${hidden} hidden)`));
     box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of a ${cap}-point sprint (capacity in ⚙)` +
       (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
