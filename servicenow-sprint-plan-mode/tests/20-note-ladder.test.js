@@ -1,3 +1,4 @@
+// Runs in the pill style: since v3.29.0 Quiet and Metric rail show the note as its own line (test 26).
 // Work-note ladder (Quiet / Metric rail): fresh notes (≤ 7 days) are green; 8–30 days neutral;
 // over 30 days amber; no notes yet on a story in progress is a dashed "+ Add first note" slot that
 // opens the story form; no notes where none are expected (Draft, Ready, finished) is quiet text.
@@ -11,7 +12,7 @@ module.exports = async (check) => {
   db.STRY0000002.state = "2";                                         // Work in progress, no notes
   Object.defineProperty(db, "noSwimlanes", { value: true });
   Object.defineProperty(db, "boardTitle", { value: "Team board: Current Sprint" });
-  const h = await start({ seed: db, settings: { cardStyle: "quiet" } });
+  const h = await start({ seed: db, settings: { cardStyle: "pills" } });
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => { const a = document.querySelector("[id='STRY0000002_id'] .spm-sk-addnote"); return a && a.offsetParent !== null; }), 8000, "add-note slot");
@@ -44,7 +45,7 @@ module.exports = async (check) => {
   } finally { await h.close(); }
 
   // Draft story with no notes: quiet text, no slot
-  const h2 = await start({ settings: { cardStyle: "quiet" } });
+  const h2 = await start({ settings: { cardStyle: "pills" } });
   try {
     const b = h2.board();
     await h2.until(() => b.evaluate(() => { const n = document.querySelector("[id='STRY0000002_id'] .spm-sk-nonote"); return n && n.offsetParent !== null; }), 8000, "no-notes text");

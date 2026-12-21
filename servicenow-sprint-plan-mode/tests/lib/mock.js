@@ -188,6 +188,8 @@ function attach(page, db, log) {
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
     sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
+    sys_created_on: allField(new Date(Date.now() - (r.createdDays || 30) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
+    sys_updated_on: allField(new Date(Date.now() - (r.updatedDays || 1) * 864e5).toISOString().slice(0, 19).replace("T", " ")),
     assigned_to: allField(r.assignee || "U1", r.assignee === "U2" ? "Ann Lee" : "Kim Kay"),
     epic: allField(r.epic || "", r.epic ? "Payments epic" : "")
   });
@@ -214,6 +216,21 @@ function attach(page, db, log) {
     }
     if (p.startsWith("/delete/")) { db[p.split("/").pop()].deleted = true; return route.fulfill({ body: "ok" }); }
     // Table API
+    const ago = (d) => new Date(Date.now() - d * 864e5).toISOString().slice(0, 19).replace("T", " ");
+    if (p === "/api/now/table/rm_story" && req.method() === "GET" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
+      // the latest work notes for the cards: each story's Work notes field, as its display value
+      const ids = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
+      log.noteTexts.push(ids.join(","));
+      return json(ids.map((id) => { const r = db[id.replace("_id", "")]; if (!r) return null;
+        const j = r.journal, who = r.assignee === "U2" ? "Ann Lee" : "Kim Kay";
+        return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes)\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes)\nAn older note\n\n` : "" }; }).filter(Boolean));
+    }
+    if (p === "/api/now/table/sys_audit") {   // state changes (days in this step); refused when db.auditDenied
+      log.audit.push(u.searchParams.get("sysparm_query") || "");
+      if (db.auditDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const ids = (((/documentkeyIN([^^]*)/.exec(u.searchParams.get("sysparm_query") || "")) || [])[1] || "").split(",");
+      return json(ids.flatMap((id) => { const r = db[id.replace("_id", "")]; return r && r.stepDays !== undefined ? [{ documentkey: id, sys_created_on: ago(r.stepDays) }, { documentkey: id, sys_created_on: ago(r.stepDays + 9) }] : []; }));
+    }
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
