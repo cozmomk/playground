@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.24.0
+// @version      3.25.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.24.0";
+  const VERSION = "3.25.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -64,7 +64,10 @@
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
     sprintTotalAnchor: "",
-    sprintCapacityField: "",                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
+    sprintCapacityField: "",
+    doneStates: /complete|closed|done/i,          // capacity rings: green ("done")
+    toDoStates: /^\s*(draft|ready)\s*$/i,         // ...grey ("to do"); anything else open is blue ("doing")
+    skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
@@ -209,6 +212,7 @@
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
+    { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
     { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
@@ -316,6 +320,8 @@
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
+      .spm-ring-chip .user-pill,.spm-ring-chip .avatar-container{position:relative}
+      .spm-ring-chip .user-pill > :not(.spm-ring),.spm-ring-chip .avatar-container > :not(.spm-ring){position:relative;z-index:1}
       .spm-sk-activity.spm-sk-fresh{color:${C.copy} !important}
       .spm-sk-activity.spm-sk-fresh::before{content:"";width:.45em;height:.45em;border-radius:50%;background:currentColor;flex:0 0 auto}
       li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{align-self:center}
@@ -1424,7 +1430,7 @@
               empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
-              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to") };
+              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to") };
           }
         });
     }), Promise.resolve())
@@ -2462,7 +2468,7 @@
   };
   const boardTotals = () => {
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
-    if (!settings().totals) { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); return; }
+    if (!settings().totals) { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); clearRings(); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
     const headers = [...document.querySelectorAll("li.v-lane-header-item")];
     if (!headers.length && document.querySelector("li.vtb-card")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
@@ -2492,6 +2498,7 @@
       }
       showColumns("Points of the visible cards in this column");
       sprintTotal(cards);
+      capacityRings();
       return;
     }
     for (const sl of swimlanes) {
@@ -2511,6 +2518,7 @@
     }
     showColumns("Points of the visible cards in this column, all swimlanes");
     document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());   // several sprints: no single total
+    clearRings();
     boardCap = null;
   };
 
@@ -2556,14 +2564,101 @@
   //   - otherwise the sprint record's capacity field (sprintCapacity), if it has one
   //   - otherwise an estimate: ⚙ capacity × the number of people with stories on the board
   const infoOf = (c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && cardInfo[a.textContent.trim()]; };
+  const peopleChips = () => [...document.querySelectorAll("div.vtb-filter-pill_user")];
   const totalsCapacity = (all, stories, hidden) => {
     const people = (cards) => new Set(cards.map(infoOf).filter(Boolean).map((i) => i.assignee).filter(Boolean));
+    // the board's own people filter: one selected = that person; several = their capacities added
+    const chips = peopleChips(), selected = chips.filter((c) => c.classList.contains("state-selected")).length;
+    if (chips.length && selected === 1) return { cap: capacity(), why: "individual" };
+    if (chips.length && selected > 1) return { cap: capacity() * selected, why: "selected", people: selected };
     const shownPeople = people(stories);
-    if (hidden > 0 && shownPeople.size === 1) return { cap: capacity(), why: "individual" };
+    if (!chips.length && hidden > 0 && shownPeople.size === 1) return { cap: capacity(), why: "individual" };
     const sc = sprintCapacity(stories.length ? stories : all);
     if (sc) return { ...sc, why: "sprint" };
     const everyone = people(all).size;
     return everyone > 1 ? { cap: capacity() * everyone, why: "estimate", people: everyone } : { cap: capacity(), why: "individual" };
+  };
+
+  // ---- Capacity rings on the people filter -----------------------------------------
+  // Single-sprint boards: each person's chip in the board's filter bar (div.vtb-filter-pill_user,
+  // name in .vtb-filter-pill-label) gets a ring around its avatar (.user-pill): their stories'
+  // points in this sprint against their capacity (⚙), green done, blue doing, grey to do; past
+  // 100% the overflow wraps round in red. Counts every card on the board, filtered or not, so
+  // the rings don't change as you filter. Matched by name to the stories' Assigned to.
+  const RING = { done: C.copy, doing: C.original, todo: "#9fb3c2", free: "#e3e8ec", over: C.red };
+  const ringTotals = () => {
+    const by = {};
+    for (const card of document.querySelectorAll("li.vtb-card")) {
+      const i = infoOf(card);
+      if (!i || !i.assigneeName || CFG.skipStates.test(i.stateLabel || "")) continue;
+      const p = parseFloat(i.points) || 0;
+      const t = (by[i.assigneeName.trim().toLowerCase()] = by[i.assigneeName.trim().toLowerCase()] || { done: 0, doing: 0, todo: 0, n: 0 });
+      const k = CFG.doneStates.test(i.stateLabel || "") ? "done" : CFG.toDoStates.test(i.stateLabel || "") ? "todo" : "doing";
+      t[k] += p; t.n++;
+    }
+    return by;
+  };
+  const clearRings = () => {
+    document.querySelectorAll(".spm-ring").forEach((n) => n.remove());
+    for (const chip of peopleChips()) {
+      chip.classList.remove("spm-ring-chip");
+      for (const n of chip.querySelectorAll("[data-spm-saved-title]")) { n.setAttribute(n.dataset.spmSavedAttr, n.dataset.spmSavedTitle); delete n.dataset.spmSavedTitle; delete n.dataset.spmSavedAttr; }
+      chip.querySelector(".spm-ring-pct")?.remove();
+    }
+  };
+  const capacityRings = () => {
+    if (!settings().capacityRings) { clearRings(); return; }
+    const chips = peopleChips();
+    if (!chips.length) return;
+    const by = ringTotals(), cap = capacity();
+    for (const chip of chips) {
+      const av = chip.querySelector(".user-pill, .avatar-container");
+      const nameEl = chip.querySelector(".vtb-filter-pill-label");
+      if (!av || !nameEl) continue;
+      const name = nameEl.textContent.trim(), t = by[name.toLowerCase()] || { done: 0, doing: 0, todo: 0, n: 0 };
+      const total = t.done + t.doing + t.todo;
+      // the board's own name tooltips step aside while the ring's details show on hover
+      for (const [n, attr] of [[chip.querySelector(".vtb-filter-pill-wrapper"), "data-original-title"], [av, "title"]]) {
+        const v = n && n.getAttribute(attr);
+        if (v) { n.dataset.spmSavedTitle = v; n.dataset.spmSavedAttr = attr; n.setAttribute(attr, ""); }
+      }
+      chip.classList.add("spm-ring-chip");
+      let ring = av.querySelector(":scope > .spm-ring");
+      if (!ring) {
+        ring = mk(document, "span", "", "position:absolute;inset:-3px;border-radius:50%;pointer-events:none;z-index:0;" +
+          "-webkit-mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));mask:radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px))");
+        ring.className = "spm-ui spm-ring";
+        av.appendChild(ring);
+        hoverTip(chip, () => chip._spmTip && showListTip(chip, chip._spmTip.head, chip._spmTip.lines));
+        chip.tabIndex = 0;
+      }
+      const key = `${t.done}|${t.doing}|${t.todo}|${cap}`;
+      if (ring.dataset.key !== key) {
+        ring.dataset.key = key;
+        const deg = (v) => (v / cap) * 360;
+        const seg = []; let a = 0;
+        for (const [k, c] of [["done", RING.done], ["doing", RING.doing], ["todo", RING.todo]]) {
+          if (!t[k]) continue;
+          const end = Math.min(360, a + deg(t[k]));
+          if (end > a) seg.push(`${c} ${a}deg ${end}deg`);
+          a = end;
+        }
+        if (a < 360) seg.push(`${RING.free} ${a}deg 360deg`);
+        let bg = `conic-gradient(${seg.join(",")})`;
+        if (total > cap) { const over = Math.min(360, deg(total - cap)); bg = `conic-gradient(${RING.over} 0deg ${over}deg, transparent ${over}deg 360deg), ${bg}`; }
+        ring.style.background = bg;
+        const pct = Math.round((total / cap) * 100);
+        let badge = chip.querySelector(".spm-ring-pct");
+        if (total > cap) {
+          if (!badge) { badge = mk(document, "span", "", `margin-left:.35em;color:${C.red};font-weight:700;font-size:.8em`); badge.className = "spm-ui spm-ring-pct"; nameEl.after(badge); }
+          badge.textContent = `${pct}%`;
+        } else badge?.remove();
+        const r = (v) => Math.round(v * 10) / 10;
+        chip._spmTip = { head: `${name} · ${r(total)} of ${cap} pts (${pct}%)`,
+          lines: [`Done ${r(t.done)} · Doing ${r(t.doing)} · To do ${r(t.todo)}`, `${t.n} stor${t.n === 1 ? "y" : "ies"} on this board · click to filter (the board's own filter)`] };
+        chip.setAttribute("aria-description", chip._spmTip.head);
+      }
+    }
   };
 
   // An element's text without the script's own additions (the sprint total sits inside the title)
@@ -2626,7 +2721,8 @@
       "background:color-mix(in srgb, currentColor 15%, transparent)");
     bar.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, Math.max(share, 2))}%;background:${color}`));
     const pct = mk(document, "span", `${Math.round(share)}% of ${cap}` +
-      (tc.why === "sprint" ? " (team capacity)" : tc.why === "estimate" ? ` (team: ${tc.people} × ${capacity()})` : " (one person)"), share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
+      (tc.why === "sprint" ? " (team capacity)" : tc.why === "estimate" ? ` (team: ${tc.people} × ${capacity()})`
+        : tc.why === "selected" ? ` (${tc.people} people × ${capacity()})` : " (one person)"), share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
     box.replaceChildren(
       mk(document, "span", "", ""), bar, pct);
     box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
@@ -2635,6 +2731,7 @@
     box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of ` +
       (tc.why === "sprint" ? `the team's capacity, ${cap} points, from the sprint (${tc.label ? `${tc.label}, ` : ""}field ${tc.field})`
         : tc.why === "estimate" ? `an estimated team capacity of ${cap} points (${tc.people} people with stories × ${capacity()} in ⚙; the sprint record has no capacity field)`
+        : tc.why === "selected" ? `the capacity of the ${tc.people} people selected in the filter, ${cap} points (${tc.people} × ${capacity()} in ⚙)`
         : `one person's capacity, ${cap} points (⚙)`) +
       (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
   };
