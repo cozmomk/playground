@@ -128,6 +128,10 @@ function boardPage(db) {
   .avatar-xs .sub-avatar{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background-size:24px 24px;border-radius:50%}
 </style></head><body style="margin:0;background:#2b4a55;font:14px Arial">
 <div class="sn-vtb" style="position:absolute;inset:0">
+  ${db.peopleChips ? `<div class="vtb-quick-panel-content">${db.peopleChips.map(([name, initials]) =>
+    `<div class="vtb-filter-pill vtb-filter-pill_user" tabindex="0" style="display:inline-flex;align-items:center;gap:6px;margin:4px;padding:2px 10px 2px 3px;border:1px solid #c9d1d8;border-radius:16px;background:#fff">` +
+    `<div data-original-title="${name}" class="vtb-filter-pill-wrapper sn-tooltip-basic" style="display:flex;align-items:center;gap:6px"><div class="vtb-filter-pill-decoration user-pill avatar-xs avatar-container" title="${name}">` +
+    `<div class="avatar soloAvatar"><div class="sub-avatar"><span>${initials}</span></div></div></div><div class="vtb-filter-pill-label">${name}</div></div></div>`).join("")}</div>` : ""}
   ${db.boardTitle ? `<div class="board-header" style="background:#fff;padding:8px 10px"><h2 class="board-title" style="margin:0;font:400 19px Arial">${db.boardTitle}</h2><div class="sub" style="font-size:12px;color:#678">Guided Board</div></div>` : ""}
   <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
