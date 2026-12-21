@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.32.0**
+Current version: **3.33.0**
 
 ---
 
@@ -48,7 +48,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. On boards **without swimlanes** (such as the Agile board's sprint tracking), each column header gets its column's total. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **Sprint total** | On single-sprint boards (no swimlanes, such as the Agile board's sprint tracking): `3 stories 10 pts ▬▬ 83% of 12` beside the board's title (with Quiet / Metric rail, also "· 5 in progress with no notes"). It's measured against the **team's pooled capacity**: the sprint record's capacity field (`capacity`, `velocity`… or `CFG.sprintCapacityField`), or, if it has none, an estimate of the ⚙ capacity × the people with stories on the board. When **one person** is selected in the board's people filter, it uses that person's capacity (⚙) instead; with several selected, their capacities added. Cards are always measured against one person's capacity (⚙). Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, and says how many cards it hides. If the title can't be found, it sits on a thin line above the column headers. Not shown on boards with swimlanes, where it would add up several sprints. |
 | **Capacity rings** | On single-sprint boards: a ring around each person's avatar in the board's people filter, filled with the points of their stories against their capacity (⚙): **done** green (Complete, Closed), **doing** blue, **to do** grey (Draft, Ready); past 100% the overflow wraps round in red and the chip shows the percentage. Hover for the breakdown. Counts every card on the board, so the rings stay put as you filter. Matched to stories by the person's name. |
-| **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076**, **how long the story has been in its current step** ("3d here", amber after 14 days; from the audit history, or "updated 3d ago" if that can't be read), its **state only when the column doesn't already show it**, and the **labels** as tinted chips on the right. The title, with a small **blue folder** after it on stories with a Project: hover shows the Project's name, number and phase, its project manager and how long ago it started; click opens the project in a new tab, and the Enhancement in grey. The **latest work note as its own line**: `2d "Met with stakeholders, got sign-off" · KK`, in lighter text, with the age in a small chip and the author's **initials right after the quote** (the full name is in the tooltip). Hover shows a speech-bubble icon: **click it to write a work note right on the card** (Save or Ctrl+Enter saves it to the story's Work notes, as you; Cancel or Esc writes nothing). Clicking the rest of the line opens the story; hovering it shows the full note with who wrote it, the date and the number of notes. After 14 days without a note on a story in progress only the **age chip** turns amber and the icon stays visible; a story with no notes reads "No work notes yet". Then the footer: avatar, **points**, the checklist as a progress bar (items on hover), and missing fields as soft letter tags (**E**, **T**, **P**; the names on hover). Quiet's colours are soft tints of ServiceNow's own theme colours (the Next Experience alert and info colours) when the page defines them, so they follow a theme change; otherwise the script's own. Clicking the checklist opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. |
+| **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076**, **how long the story has been in its current step** ("3d here", amber after 14 days; from the audit history, or "updated 3d ago" if that can't be read), its **state only when the column doesn't already show it**, and the **labels** as tinted chips on the right. The title and the Enhancement in grey. On stories with a Project, a small **blue folder** at the bottom right with the other indicators (in the Metric rail, with its E/T/P tags): hover shows the Project's name, number and phase, its project manager and how long ago it started; click opens the project in a new tab. The **latest work note as its own line**: `2d "Met with stakeholders, got sign-off" · KK`, in lighter text, with the age in a small chip and the author's **initials right after the quote** (the full name is in the tooltip). Hover shows a speech-bubble icon: **click it to write a work note right on the card** (Save or Ctrl+Enter saves it to the story's Work notes, as you; Cancel or Esc writes nothing). Clicking the rest of the line opens the story; hovering it shows the full note with who wrote it, the date and the number of notes. After 14 days without a note on a story in progress only the **age chip** turns amber and the icon stays visible; a story with no notes reads "No work notes yet". Then the footer: avatar, **points**, the checklist as a progress bar (items on hover), and missing fields as soft letter tags (**E**, **T**, **P**; the names on hover). Quiet's colours are soft tints of ServiceNow's own theme colours (the Next Experience alert and info colours) when the page defines them, so they follow a theme change; otherwise the script's own. Clicking the checklist opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. |
 | **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. Missing fields show as small red letter tags (**E**, **T**, **P**) under the bar, with the names on hover, instead of text in the footer. **Column totals** become matching boxes at the right of each column header, lined up with the cards' points column (the board's ⋮ menu moves to their left). No points in the footer and no left-edge meter. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
@@ -90,7 +90,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.32.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.33.0 loaded in …`.
 
 ---
 
@@ -158,7 +158,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.32.0 code; line numbers refer to `content.js`.
+Verified against the v3.33.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -255,6 +255,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.33.0 | The Project folder moves to the bottom right with the indicators (Quiet) and to the Metric rail's E/T/P row |
 | 3.32.0 | Quiet: the note's author as initials right after the quote (wrapped notes are cut to about three lines so the initials stay in view); missing fields as soft E/T/P tags instead of red text; colours from ServiceNow's theme where defined |
 | 3.31.0 | Quiet, quieter: lighter note text, only the age chip turns amber; the Project as a blue folder after the title (hover: name, number, phase, project manager, age; click opens it); write a work note on the card from the speech bubble |
 | 3.30.0 | Settings to wrap long titles and the note; a compact note tooltip; notes whose header has a bracket inside ("(Work notes (Internal Only))") now show the note, not the header |
