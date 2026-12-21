@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.35.0
+// @version      3.36.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.35.0";
+  const VERSION = "3.36.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -3084,10 +3084,29 @@
     return `display:inline-block;background:${s.bg};color:${s.color};font:600 .85em ${s.font};line-height:1.35;` +
       `padding:.08em .7em;border-radius:1em;box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap`;
   };
+  // Metric rail: the totals as square boxes like the cards' points column (bold number over a
+  // small PTS), instead of round pills
+  const metricTotals = () => !!(settings().metricCards && settings().points);
+  const boxCss = (vertical) => {
+    const s = cardSurface();
+    return `display:inline-flex;${vertical ? "flex-direction:column;align-items:center;justify-content:center;gap:1px" : "align-items:baseline;gap:.3em"};` +
+      `background:${s.bg};color:${s.color};font:700 .95em ${s.font};line-height:1.1;padding:.2em .45em;border-radius:3px;` +
+      `box-shadow:0 0 0 1px color-mix(in srgb, ${s.color} 18%, transparent);white-space:nowrap;box-sizing:border-box`;
+  };
   const styleIf = (n, css) => { if (n.dataset.css !== css) { n.style.cssText = css; n.dataset.css = css; } };
   const fillPill = (pill, kind, value, title) => {
-    const text = `${kind === "cell" ? "" : "Σ "}${fmtTotal(value)}`;
-    if (pill.textContent !== text) pill.textContent = text;
+    if (metricTotals()) {
+      const r = Math.round(value * 10) / 10, key = `m|${kind}|${r}`;
+      if (pill.dataset.key !== key) {
+        pill.dataset.key = key;
+        pill.replaceChildren(...(kind === "cell" ? [] : [mk(document, "span", "Σ", "font-weight:600;opacity:.7")]),
+          Object.assign(mk(document, "span", String(r)), { className: "spm-n" }),
+          Object.assign(mk(document, "span", unit(r).toUpperCase(), "font-size:.62em;font-weight:600;letter-spacing:.07em;opacity:.75"), { className: "spm-u" }));
+      }
+    } else {
+      const text = `${kind === "cell" ? "" : "Σ "}${fmtTotal(value)}`;
+      if (pill.dataset.key || pill.textContent !== text) { delete pill.dataset.key; pill.textContent = text; }
+    }
     if (pill.title !== title) pill.title = title;
   };
   // A column within a swimlane: a pill at the top right of the cell
@@ -3100,8 +3119,17 @@
       t.appendChild(mk(document, "span"));
       cell.prepend(t);
     }
-    styleIf(t, "display:flex;justify-content:flex-end;padding:.3em .45em 0");
-    styleIf(t.firstElementChild, pillCss());
+    if (metricTotals()) {
+      // over the cards' points column: as wide as it, its right edge on the cards' right edge
+      const card = cell.querySelector("li.vtb-card"), rail = card && card.querySelector(":scope > .spm-rail");
+      const right = card ? Math.max(0, Math.round(cell.getBoundingClientRect().right - card.getBoundingClientRect().right)) : 6;
+      const width = rail ? Math.round(rail.getBoundingClientRect().width) : 0;
+      styleIf(t, `display:flex;justify-content:flex-end;padding:.3em ${right}px 0 0`);
+      styleIf(t.firstElementChild, boxCss(true) + (width ? `;width:${width}px` : ""));
+    } else {
+      styleIf(t, "display:flex;justify-content:flex-end;padding:.3em .45em 0");
+      styleIf(t.firstElementChild, pillCss());
+    }
     fillPill(t.firstElementChild, "cell", value, title);
   };
   // Swimlane header: a pill right after the header's count
@@ -3117,7 +3145,7 @@
       stopCardEvents(t);
       anchor.after(t);
     }
-    styleIf(t, pillCss() + ";margin-left:.6em;vertical-align:middle");
+    styleIf(t, (metricTotals() ? boxCss(false) : pillCss()) + ";margin-left:.6em;vertical-align:middle");
     fillPill(t, "lane", value, title);
   };
   // Column header: a pill placed just after the count and centred vertically in the header,
