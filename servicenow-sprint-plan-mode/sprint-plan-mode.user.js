@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.25.0
+// @version      3.26.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.25.0";
+  const VERSION = "3.26.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -96,10 +96,35 @@
   const log = (...a) => console.info(TAG, ...a);
   // One clear console warning per kind of problem, e.g. when ServiceNow's page structure changed
   const warned = new Set();
+  // Health: every warning (and notes such as "this board shows several sprints") also goes to one
+  // list shared by all frames of the tab, which the ⚙ button and panel show, so a break is
+  // visible without opening the console
+  const healthList = () => {
+    try { return (window.top.__spmHealth = window.top.__spmHealth || []); } catch { return (window.__spmHealth = window.__spmHealth || []); }
+  };
+  const report = (key, msg, level) => {
+    const list = healthList();
+    if (!list.some((x) => x.key === key)) list.push({ key, msg, level, at: Date.now(), where: location.pathname });
+  };
   const warnOnce = (key, msg) => {
     if (warned.has(key)) return;
     warned.add(key);
+    report(key, msg, "problem");
     console.warn(TAG, `${msg} (v${VERSION}; switch the affected part off in ⚙ if it looks wrong)`);
+  };
+  const noteOnce = (key, msg) => {
+    if (warned.has(key)) return;
+    warned.add(key);
+    report(key, msg, "note");
+    console.info(TAG, msg);
+  };
+  // One feature failing must not stop the others: each runs on its own, and a failure is reported once
+  const FEATURE_NAMES = { boardCards: "Board cards (badges, icons, card styles)", boardTotals: "Point totals, sprint total and capacity rings",
+    processForm: "Story form helpers", copyStep: "The rollover steps", toggle: "The Sprint Plan Mode button" };
+  const safely = (name, fn) => {
+    try { fn(); } catch (err) {
+      warnOnce(`crash-${name}`, `${FEATURE_NAMES[name] || name} stopped working: ${err && err.message}. The rest keeps running`);
+    }
   };
 
   log(`v${VERSION} loaded in`, window === window.top ? "TOP frame" : "iframe", location.pathname);
@@ -555,6 +580,48 @@
   };
 
   // Floating toggle: top frame only
+  // ⚙ shows an amber dot while anything on this tab has been reported as a problem
+  const healthBadge = () => {
+    if (window !== window.top) return;
+    const gear = document.getElementById("sn-spm-gear");
+    if (!gear) return;
+    const problems = healthList().filter((x) => x.level === "problem").length;
+    let dot = gear.querySelector(".spm-health-dot");
+    if (!problems) { dot?.remove(); gear.title = "Sprint Plan Mode settings: choose what's shown"; return; }
+    if (!dot) {
+      dot = mk(document, "span", "", "position:absolute;top:-2px;right:-2px;min-width:14px;height:14px;padding:0 3px;border-radius:7px;" +
+        "background:#e0a800;color:#1d2a35;font:700 9px/14px sans-serif;border:2px solid #fff;pointer-events:none");
+      dot.className = "spm-health-dot";
+      gear.style.position = "relative";
+      gear.appendChild(dot);
+    }
+    dot.textContent = String(problems);
+    gear.title = `Sprint Plan Mode: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
+  };
+  const healthSection = () => {
+    const list = healthList();
+    const box = el("div", "", "padding:6px 0 4px;border-top:2px solid #c9d1d8");
+    box.className = "spm-health";
+    const problems = list.filter((x) => x.level === "problem");
+    box.append(el("div", problems.length ? `Problems on this page (${problems.length})` : "Health", "font-weight:700;font-size:13px"));
+    if (!list.length) {
+      box.append(Object.assign(el("div", "Nothing out of place on this page."), { className: "spm-hint" }));
+      return box;
+    }
+    for (const x of list) {
+      const row = el("div", "", "display:flex;gap:6px;padding:3px 0;font-size:12px;line-height:1.35");
+      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", `flex:0 0 auto;color:${x.level === "problem" ? "#a15c00" : C.muted}`), el("span", x.msg));
+      box.append(row);
+    }
+    const copy = smallButton("Copy details", () => {
+      const text = [`Sprint Plan Mode v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
+        `${x.level === "problem" ? "Problem" : "Note"} (${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy these details:", text); });
+    });
+    box.append(Object.assign(el("div", "", "margin-top:4px"), {}), copy);
+    box.append(Object.assign(el("div", "Problems are also in the browser console (F12) as [Sprint Plan Mode] warnings. Switch the affected part off below if it looks wrong."), { className: "spm-hint" }));
+    return box;
+  };
   const openSettings = () => {
     const open = document.getElementById("sn-spm-settings");
     if (open) { open.remove(); return; }
@@ -565,6 +632,7 @@
     const head = el("div", "", "display:flex;align-items:center;margin-bottom:8px");
     head.append(el("b", "Sprint Plan Mode settings", "flex:1;font-size:14px"), smallButton("✕", () => panel.remove()));
     panel.appendChild(head);
+    panel.appendChild(healthSection());
     const capRow = () => {   // the size bar's 100%: shown right under "Story size bar"
       const row = el("label", "", "display:flex;gap:8px;align-items:center;padding:3px 0 6px 24px");
       const cap = el("input", "", "width:64px"); cap.type = "number"; cap.min = "1"; cap.step = "1";
@@ -1410,6 +1478,10 @@
     return out;
   };
 
+  const absentFields = new Set();
+  const FIELD_USE = { story_points: "points badges and all point totals", state: "done/doing/to-do colours, finished-story checks",
+    assigned_to: "capacity rings and the one-person capacity", sprint: "the sprint total's capacity and the several-sprints check",
+    enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line" };
   const fetchCardInfo = (nums) => {
     if (cardFetching || !nums.length) return;
     cardFetching = true;
@@ -1423,18 +1495,28 @@
       return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,${extra},enhancement.short_description,project,project.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
+          // A field that comes back on no row at all was renamed, removed, or isn't readable for this
+          // user: say so, and don't treat it as empty (that would flag every card as missing it)
+          if (rows && rows.length) {
+            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...CFG.cardMissingFields.map((m) => m.field), "project"]) {
+              if (absentFields.has(f) || rows.some((r) => f in r)) continue;
+              absentFields.add(f);
+              warnOnce(`field-${f}`, `The story field "${f}" isn't returned (renamed, removed, or not readable for you?), so what depends on it is left off: ` +
+                (FIELD_USE[f] || "its icons and totals"));
+            }
+          }
           for (const r of rows || []) {
             const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
-              empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
+              empty: CFG.cardMissingFields.filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
               sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to") };
           }
         });
     }), Promise.resolve())
-      .catch((err) => log("card lookup failed", err.message))
+      .catch((err) => warnOnce("card-lookup", `Couldn't read the stories on the board (${err.message}); badges, icons and totals can't be filled in`))
       .finally(() => { cardFetching = false; });
   };
 
@@ -1695,7 +1777,7 @@
           }))), Promise.resolve())
       .catch((err) => {
         notesOff = true;
-        warnOnce("notes", `Couldn't read work-note counts from ${CFG.journalTable} (${err.message}); the count and age are left off the cards`);
+        noteOnce("note-counts", `Couldn't read work-note counts from ${CFG.journalTable} (${err.message}); the count and age are left off the cards`);
       })
       .finally(() => { notesBusy = false; });
   };
@@ -1880,7 +1962,7 @@
         })), Promise.resolve())
       .catch((err) => {
         checksOff = true;
-        warnOnce("checklists", `Couldn't read checklist item names from ${CFG.checklistItemTable} (${err.message}); the boxes show without names`);
+        noteOnce("checklists", `Couldn't read checklist item names from ${CFG.checklistItemTable} (${err.message}); the boxes show without names`);
       })
       .finally(() => { checksBusy = false; });
   };
@@ -2497,6 +2579,15 @@
         }
       }
       showColumns("Points of the visible cards in this column");
+      // Several sprints on one board (columns by sprint, or a board not filtered to one sprint):
+      // no single sprint total and no capacity rings. Decided from the stories' data, not the layout.
+      const sprints = new Set(cards.map(infoOf).filter(Boolean).map((i) => i.sprint).filter(Boolean));
+      if (sprints.size > 1) {
+        document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());
+        clearRings();
+        noteOnce("several-sprints", `This board shows stories from ${sprints.size} sprints, so the sprint total and capacity rings are off here (they'd add up several sprints)`);
+        return;
+      }
       sprintTotal(cards);
       capacityRings();
       return;
@@ -2960,11 +3051,13 @@
     lastMode = now;
   };
   const tick = () => {
-    suppressOldVersions(); watchMode(); ensureToggle(); processForm(); syncCondensed(); showEnhancementInfo();
-    if (isOn()) { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); }
-    boardCards();   // points badges and missing-field icons are always shown; ⇥ only works when ON
-    boardTotals();  // point totals per column, swimlane and cell (visible cards only)
-    reapRefPopup(!isOn());
+    safely("oldVersions", suppressOldVersions); safely("mode", watchMode); safely("toggle", ensureToggle);
+    safely("processForm", processForm); safely("condensed", syncCondensed); safely("enhancementInfo", showEnhancementInfo);
+    if (isOn()) safely("copyStep", () => { ensureCopyNotes(); copyStepTick(); beatDock(); beatRefPopup(); idleDock(); rescueOriginal(); });
+    safely("boardCards", boardCards);     // points badges and missing-field icons are always shown; ⇥ only works when ON
+    safely("boardTotals", boardTotals);   // point totals per column, swimlane and cell (visible cards only)
+    safely("refPopup", () => reapRefPopup(!isOn()));
+    safely("health", healthBadge);
   };
   tick();
   setInterval(tick, 500);

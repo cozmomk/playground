@@ -26,10 +26,11 @@ module.exports = async (check) => {
   try {
     h2.db.checklistDenied = true;
     const b = h2.board();
-    await h2.until(() => h2.log.warnings.some((w) => w.includes("checklist item names")), 8000, "refused");
+    const notes = () => b.evaluate(() => (window.top.__spmHealth || []).filter((x) => /checklist item names/.test(x.msg)).map((x) => x.level));
+    await h2.until(async () => (await notes()).length > 0, 8000, "refused");
     await h2.wait(600);
     const s1 = await boxes(b, "STRY0000001");
-    check("refused: boxes still show from the board's count, with numbered tooltips, and one warning",
-      s1.length === 3 && s1[0].done && s1[0].tip === "Checklist item 1 of 3 (done)" && h2.log.warnings.filter((w) => w.includes("checklist item names")).length === 1, { s1, w: h2.log.warnings });
+    check("refused: boxes still show from the board's count, with numbered tooltips, and one note (an access limit, not a breakage)",
+      s1.length === 3 && s1[0].done && s1[0].tip === "Checklist item 1 of 3 (done)" && (await notes()).join() === "note", { s1 });
   } finally { await h2.close(); }
 };
