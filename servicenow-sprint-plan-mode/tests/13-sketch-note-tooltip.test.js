@@ -1,10 +1,11 @@
+// Runs in the pill style: since v3.29.0 Quiet and Metric rail show the note as its own line (test 26).
 // Sketch layout: hovering the work-note pill shows the newest work note (author, date, text as
 // plain text). The note's text is read only on hover, for that one story, once per page; the
 // regular count refresh never asks for note text.
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
-  const h = await start({ settings: { sketchCards: true } });
+  const h = await start({ settings: { cardStyle: "pills" } });
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => { const a = document.querySelector("[id='STRY0000001_id'] .spm-sk-activity"); return a && a.offsetParent !== null; }), 8000, "pill");
@@ -30,7 +31,7 @@ module.exports = async (check) => {
   } finally { await h.close(); }
 
   // Journal rows can be counted but not read: the story's own Work notes field is used instead
-  const h2 = await start({ settings: { sketchCards: true } });
+  const h2 = await start({ settings: { cardStyle: "pills" } });
   try {
     h2.db.journalRowsHidden = true;
     const b = h2.board();

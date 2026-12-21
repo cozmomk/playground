@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.28.0
+// @version      3.29.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.28.0";
+  const VERSION = "3.29.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -70,6 +70,7 @@
     skipStates: /cancel/i,                        // ...not counted                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
+    nudgeNoteDays: 14,                            // Quiet / Metric rail: the note line turns soft amber after this many days
     freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
     notesNotExpected: /draft|ready|complete|closed|cancel/i,   // states where no work notes yet is fine (no nudge)
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
@@ -335,6 +336,20 @@
         mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat}
       li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
       li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
+      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
+      .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:.9em}
+      .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
+      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;opacity:.7;white-space:nowrap}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
+      .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:.88em;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
+        background:color-mix(in srgb, currentColor 9%, transparent);opacity:.85;font-variant-numeric:tabular-nums}
+      .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:${C.original};visibility:hidden}
+      .spm-sk-noterow:hover .spm-sk-noteicon,.spm-sk-noterow:focus-visible .spm-sk-noteicon,.spm-sk-noterow.spm-sk-due .spm-sk-noteicon{visibility:visible}
+      .spm-sk-noterow.spm-sk-due{background:#fffaf0;color:#6b4700}.spm-sk-noterow.spm-sk-due .spm-sk-chip{background:#fbe7b5;color:#7a4f00;opacity:1}
+      .spm-sk-noterow.spm-sk-due .spm-sk-noteicon{color:#a15c00}.spm-sk-noterow.spm-sk-empty{color:color-mix(in srgb, currentColor 60%, transparent)}
+      .spm-sk-step{white-space:nowrap}.spm-sk-step.spm-sk-due{color:#a15c00;font-weight:600}
+      .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
+        background:color-mix(in srgb, ${C.original} 12%, transparent);color:${C.original};white-space:nowrap}
       li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline !important}
       li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
       li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
@@ -1633,7 +1648,7 @@
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,${extra},enhancement.short_description,project,project.short_description` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           // A field that comes back on no row at all was renamed, removed, or isn't readable for this
@@ -1654,7 +1669,8 @@
               empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
-              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to") };
+              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
+              created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
           }
         });
     }), Promise.resolve())
@@ -1853,6 +1869,7 @@
       const missing = ids.filter((id) => !noteInfo[id]);
       if (missing.length) fetchNotes(missing);
       else if (Date.now() - notesAt > 60000) fetchNotes(ids);
+      if (settings().quietCards) { fetchNoteTexts(ids); fetchStateDates(ids); }
       const withList = [...new Set(cards.filter((c) => c.card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist"))
         .map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
       const unread = withList.filter((id) => !checkInfo[id]);
@@ -2115,12 +2132,166 @@
       .finally(() => { checksBusy = false; });
   };
 
+  // ---- Latest work note on the card, and days in this step (Quiet / Metric rail) ---------
+  // The note's text comes from each story's own Work notes field (the display value: the user can
+  // read it on the form; journal rows aren't always readable), re-read only when the note counts
+  // show a newer note. Shown as plain text.
+  const noteTexts = {};   // story sys_id -> { text, by, at } (at: the newest note's date when read)
+  let noteTextsBusy = false;
+  const fetchNoteTexts = (ids) => {
+    if (noteTextsBusy) return;
+    const want = ids.filter((id) => /^\w+$/.test(id) && noteInfo[id] && noteInfo[id].count &&
+      (!noteTexts[id] || (noteInfo[id].last && noteTexts[id].at < noteInfo[id].last)));
+    if (!want.length) return;
+    noteTextsBusy = true;
+    const chunks = [];
+    for (let k = 0; k < want.length; k += 50) chunks.push(want.slice(k, k + 50));
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/table/${CFG.table}?sysparm_query=${encodeURIComponent(`sys_idIN${chunk.join(",")}`)}` +
+        `&sysparm_fields=sys_id,${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
+        .then((rows) => {
+          for (const r of rows || []) {
+            const id = r.sys_id, e = newestJournalEntry(r[CFG.notesField]);
+            if (id) noteTexts[id] = { text: e ? e.text : "", by: e ? e.by : "", at: (noteInfo[id] && noteInfo[id].last) || Date.now() };
+          }
+        })), Promise.resolve())
+      .catch((err) => noteOnce("note-texts", `Couldn't read the latest work notes for the cards (${err.message}); the note line shows the age only`))
+      .finally(() => { noteTextsBusy = false; });
+  };
+  // Days in this step: when the state last changed, from the audit history (state changes only); a
+  // story never moved since it was made counts from its creation. If the audit history can't be
+  // read, the days since the last update are shown instead, labelled as such.
+  const stateDates = {};   // story sys_id -> ms
+  let stateDatesBusy = false, stateDatesAt = 0, stepMode = "audit";
+  const fetchStateDates = (ids) => {
+    if (stateDatesBusy || stepMode === "updated") return;
+    const want = ids.filter((id) => /^\w+$/.test(id) && !(id in stateDates));
+    if (!want.length && Date.now() - stateDatesAt < 5 * 60 * 1000) return;
+    const ask = want.length ? want : ids.filter((id) => /^\w+$/.test(id));
+    if (!ask.length) return;
+    stateDatesBusy = true;
+    stateDatesAt = Date.now();
+    const chunks = [];
+    for (let k = 0; k < ask.length; k += 50) chunks.push(ask.slice(k, k + 50));
+    chunks.reduce((prev, chunk) => prev.then(() =>
+      api(`/api/now/table/sys_audit?sysparm_query=${encodeURIComponent(`tablename=${CFG.table}^fieldname=state^documentkeyIN${chunk.join(",")}^ORDERBYDESCsys_created_on`)}` +
+        `&sysparm_fields=documentkey,sys_created_on&sysparm_limit=${chunk.length * 10}`)
+        .then((rows) => {
+          if (!(rows || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
+          for (const id of chunk) if (!(id in stateDates)) stateDates[id] = 0;
+          for (const r of rows || []) { const t = parseUtc(r.sys_created_on); if (r.documentkey in stateDates && t > stateDates[r.documentkey]) stateDates[r.documentkey] = t; }
+        })), Promise.resolve())
+      .catch((err) => {
+        stepMode = "updated";
+        noteOnce("step-days", `Couldn't read when stories changed state (audit history: ${err.message}); the cards show the days since the last update instead`);
+      })
+      .finally(() => { stateDatesBusy = false; });
+  };
+  const daysSince = (ms) => (ms ? Math.max(0, Math.floor((Date.now() - ms) / 864e5)) : null);
+  const SPEECH_PLUS = "M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z";
+  const speechPlusIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "15"); svg.setAttribute("height", "14"); svg.setAttribute("viewBox", "0 0 16 15"); svg.setAttribute("aria-hidden", "true");
+    for (const [d, fill] of [[SPEECH_PLUS, "none"], ["M8 3.3v4.4M5.8 5.5h4.4", "none"]]) {
+      const path = document.createElementNS(NS, "path");
+      path.setAttribute("d", d); path.setAttribute("fill", fill); path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.3");
+      svg.append(path);
+    }
+    return svg;
+  };
+  const noteRow = (card, leaf, num, info, meta) => {
+    const ni = noteInfo[info.id];
+    let row = card.querySelector(".spm-sk-noterow");
+    if (!ni || !meta) { row?.remove(); return; }
+    if (!row || row.dataset.inst !== INSTANCE) {
+      row?.remove();
+      row = mk(document, "div");
+      row.className = "spm-ui spm-sk-noterow";
+      row.dataset.inst = INSTANCE;
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      const chip = mk(document, "span"); chip.className = "spm-sk-chip";
+      const text = mk(document, "span"); text.className = "spm-sk-notetext";
+      const who = mk(document, "span"); who.className = "spm-sk-notewho";   // kept whole; the quote shortens instead
+      const icon = mk(document, "span"); icon.className = "spm-sk-noteicon"; icon.append(speechPlusIcon());
+      row.append(chip, text, who, icon);
+      stopCardEvents(row);
+      const open = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+      row.addEventListener("click", open);
+      row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+      row.addEventListener("mouseenter", () => { if (noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
+      row.addEventListener("mouseleave", () => hideNoteTip(row));
+    }
+    if (row.nextElementSibling !== meta) meta.before(row);
+    const days = daysSince(ni.last), t = noteTexts[info.id];
+    const expected = !CFG.notesNotExpected.test(info.stateLabel || "");
+    const empty = !ni.count;
+    const due = expected && (empty || (days !== null && days >= CFG.nudgeNoteDays));
+    const chip = row.querySelector(".spm-sk-chip"), text = row.querySelector(".spm-sk-notetext");
+    const chipText = empty ? "" : days === null ? "" : days === 0 ? "today" : `${days}d`;
+    const quote = t && t.text ? `“${t.text.replace(/\s+/g, " ").trim()}”` : "";
+    const key = `${chipText}|${quote}|${t ? t.by : ""}|${due}|${empty}`;
+    if (row.dataset.key !== key) {
+      row.dataset.key = key;
+      chip.textContent = chipText;
+      chip.style.display = chipText ? "" : "none";
+      text.textContent = empty ? "No work notes yet" : quote || "Latest work note";
+      const whoEl = row.querySelector(".spm-sk-notewho");
+      whoEl.textContent = !empty && t && t.by ? `· ${t.by}` : "";
+      row.classList.toggle("spm-sk-due", due);
+      row.classList.toggle("spm-sk-empty", empty && !due);
+      const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
+      row.setAttribute("aria-label", `${label}${due ? ", an update is due" : ""}. Open the story to add a work note`);
+      if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
+    }
+  };
+  // The column a card sits in (by position) and its header's name, without the count
+  const columnName = (card) => {
+    const r = card.getBoundingClientRect(), x = (r.left + r.right) / 2;
+    for (const h of document.querySelectorAll("li.v-lane-header-item")) {
+      const hr = h.getBoundingClientRect();
+      if (x >= hr.left && x <= hr.right) { const t = h.querySelector(".vtb-lane-header-title"); return t ? ownText(t).trim() : ""; }
+    }
+    return "";
+  };
+  const stepAge = (card, num, info) => {
+    const top = card.querySelector(".spm-sk-top");
+    if (!top) return;
+    let box = top.querySelector(".spm-sk-stepbox");
+    if (!box) {
+      box = mk(document, "span", "", "display:inline-flex;align-items:center;gap:.4em;min-width:0");
+      box.className = "spm-sk-stepbox";
+      const status = mk(document, "span"); status.className = "spm-sk-status";
+      const step = mk(document, "span"); step.className = "spm-sk-step";
+      box.append(status, step);
+    }
+    const num0 = top.querySelector(".spm-sk-num");
+    if (num0 && box.previousElementSibling !== num0) num0.after(box);
+    // the state only when the column doesn't already say it
+    const col = columnName(card), state = (info.stateLabel || "").trim();
+    const showState = !!state && col.toLowerCase() !== state.toLowerCase();
+    const since = stepMode === "audit" ? (info.id in stateDates ? (stateDates[info.id] || info.created) : 0) : info.updated;
+    const d = daysSince(since);
+    const closed = CFG.noRolloverStates.test(state);
+    const due = !closed && d !== null && d >= CFG.nudgeNoteDays;
+    const text = d === null ? "" : stepMode === "audit" ? `${d}d here` : `updated ${d}d ago`;
+    const key = `${showState ? state : ""}|${text}|${due}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const [statusEl, stepEl] = box.children;
+    statusEl.textContent = showState ? state : "";
+    statusEl.style.display = showState ? "" : "none";
+    stepEl.textContent = text ? `· ${text}` : "";
+    stepEl.classList.toggle("spm-sk-due", due);
+    stepEl.title = d === null ? "" : stepMode === "audit" ? `In ${state || "this step"} for ${d} day${d === 1 ? "" : "s"}` : `Last updated ${d} day${d === 1 ? "" : "s"} ago (when the state changed isn't readable)`;
+  };
+
   // ---- Sketch card layout ---------------------------------------------------------------
   // #2076 before the title · Enhancement and Project lines · checklist boxes · footer: avatar and
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-noterow";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
     card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
@@ -2156,7 +2327,7 @@
     if (!quiet || !head) top?.remove();
     else {
       if (!top) {
-        top = mk(document, "div", "", "display:flex;align-items:center;justify-content:space-between;gap:.5em;min-width:0;" +
+        top = mk(document, "div", "", "display:flex;align-items:center;justify-content:flex-start;gap:.5em;min-width:0;" +
           "line-height:1.25;margin:0 1.9em .05em 0");
         top.className = "spm-ui spm-sk-top";
         stopCardEvents(top);
@@ -2394,6 +2565,11 @@
         if (none) none.style.display = empty && !expected ? "" : "none";
       }
     }
+
+    // Quiet / Metric rail: the latest work note as its own line (also the way to add one), and the
+    // time in the current step on the top line, with the state when the column doesn't show it
+    if (quiet) { noteRow(card, leaf, num, info, meta); stepAge(card, num, info); }
+    else { card.querySelector(".spm-sk-noterow")?.remove(); card.querySelector(".spm-sk-stepbox")?.remove(); }
 
     // Size meter on the left edge: the story's share of the sprint capacity
     let meter = card.querySelector(":scope > .spm-sk-meter");

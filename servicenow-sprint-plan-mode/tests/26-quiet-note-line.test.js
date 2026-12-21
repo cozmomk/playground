@@ -1,0 +1,63 @@
+// Quiet style: the latest work note as its own line, `2d “Met with stakeholders, got sign-off” · Kim Kay`,
+// with the age in a chip; the line is the button (click opens the story form, a speech-bubble icon
+// shows on hover); 14+ days without a note on a story in progress makes it soft amber with the icon
+// always shown; no notes yet reads "No work notes yet". The top line shows days in this step (from
+// the audit history), and the state only when the column doesn't already say it. Without access to
+// the audit history: "updated Nd ago", with a note in ⚙.
+const { start } = require("./lib/harness");
+const { seedDb } = require("./lib/mock");
+
+const board = (audit) => {
+  const db = seedDb();
+  db.STRY0000001.state = "2"; db.STRY0000001.journal = { count: 4, daysAgo: 2, text: "Met with stakeholders, got sign-off" }; db.STRY0000001.stepDays = 3;
+  db.STRY0000002.state = "2"; db.STRY0000002.journal = { count: 2, daysAgo: 19, text: "Waiting on the storage quote" }; db.STRY0000002.assignee = "U2"; db.STRY0000002.stepDays = 21;
+  db.STRY0000003.state = "1"; db.STRY0000003.journal = undefined; db.STRY0000003.updatedDays = 4;   // Draft, no notes (column "Ready")
+  if (!audit) Object.defineProperty(db, "auditDenied", { value: true });
+  return db;
+};
+const look = (b) => b.evaluate(() => Object.fromEntries(["STRY0000001", "STRY0000002", "STRY0000003"].map((n) => {
+  const c = document.getElementById(n + "_id"), row = c.querySelector(".spm-sk-noterow"), top = c.querySelector(".spm-sk-top");
+  const vis = (e) => !!e && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
+  return [n, row && { chip: vis(row.querySelector(".spm-sk-chip")) ? row.querySelector(".spm-sk-chip").textContent : "", text: row.querySelector(".spm-sk-notetext").textContent + (row.querySelector(".spm-sk-notewho").textContent ? " " + row.querySelector(".spm-sk-notewho").textContent : ""),
+    whoWhole: (() => { const w = row.querySelector(".spm-sk-notewho"); return !w.textContent || w.scrollWidth <= w.clientWidth + 1; })(),
+    due: row.classList.contains("spm-sk-due"), icon: vis(row.querySelector(".spm-sk-noteicon")), belowTitle: row.getBoundingClientRect().top > c.querySelector(".sn-card-component_headline").getBoundingClientRect().bottom,
+    status: vis(top.querySelector(".spm-sk-status")) ? top.querySelector(".spm-sk-status").textContent : "", step: top.querySelector(".spm-sk-step").textContent,
+    stepDue: top.querySelector(".spm-sk-step").classList.contains("spm-sk-due"), oldPill: vis(c.querySelector(".spm-sk-activity")) || vis(c.querySelector(".spm-sk-addnote")) }];
+})));
+
+module.exports = async (check) => {
+  const h = await start({ seed: board(true), settings: { cardStyle: "quiet" } });
+  try {
+    const b = h.board();
+    await h.until(async () => { const l = await look(b); return l.STRY0000001 && /Met with/.test(l.STRY0000001.text) && /here/.test(l.STRY0000002.step); }, 8000, "note lines");
+    await h.wait(400);
+    const l = await look(b);
+    check("the latest note as its own line: age chip, the note, the author", l.STRY0000001.chip === "2d" && l.STRY0000001.text === "“Met with stakeholders, got sign-off” · Kim Kay" && l.STRY0000001.belowTitle, l.STRY0000001);
+    check("a recent note: calm, the icon hidden until hover", !l.STRY0000001.due && !l.STRY0000001.icon, l.STRY0000001);
+    check("the author is never cut off; the quote shortens instead", Object.values(l).every((x) => x.whoWhole), l);
+    check("14+ days without a note, in progress: soft amber with the icon shown", l.STRY0000002.chip === "19d" && l.STRY0000002.due && l.STRY0000002.icon && /Waiting on the storage quote” · Ann Lee/.test(l.STRY0000002.text), l.STRY0000002);
+    check("no notes yet on a Draft story: plain 'No work notes yet', no nudge", l.STRY0000003.text === "No work notes yet" && !l.STRY0000003.chip && !l.STRY0000003.due, l.STRY0000003);
+    check("days in this step from the audit history (3d, 21d), amber after 14", l.STRY0000001.step === "· 3d here" && l.STRY0000002.step === "· 21d here" && l.STRY0000002.stepDue && !l.STRY0000001.stepDue, l);
+    check("a story never moved counts from its creation", /· \d+d here/.test(l.STRY0000003.step), l.STRY0000003.step);
+    check("the state shows only when the column doesn't say it", l.STRY0000002.status === "Work in progress" && l.STRY0000003.status === "Draft" && l.STRY0000001.status === "Work in progress", l);
+    check("the footer note pill and slots are gone in this style", Object.values(l).every((x) => !x.oldPill), l);
+    check("note texts read once per story, from the story's Work notes", h.log.noteTexts.length >= 1 && h.log.noteTexts.every((q) => !/STRY0000003/.test(q)), h.log.noteTexts);
+
+    await b.hover("[id='STRY0000001_id'] .spm-sk-noterow");
+    await h.wait(300);
+    check("hover: the icon shows", (await look(b)).STRY0000001.icon);
+    await b.click("[id='STRY0000001_id'] .spm-sk-noterow");
+    await h.until(() => b.evaluate(() => window.formsOpened === 1), 4000, "form");
+    check("click: opens the story form, not the quick view", await b.evaluate(() => window.formsOpened === 1 && window.quickViews === 0));
+    check("no page errors", h.log.errors.length === 0, h.log.errors);
+  } finally { await h.close(); }
+
+  const h2 = await start({ seed: board(false), settings: { cardStyle: "quiet" } });
+  try {
+    const b = h2.board();
+    await h2.until(async () => /updated/.test((await look(b)).STRY0000003?.step || ""), 8000, "fallback");
+    const l = await look(b);
+    check("audit history not readable: 'updated Nd ago' instead, and a note in ⚙", l.STRY0000003.step === "· updated 4d ago" &&
+      await h2.page.evaluate(() => (window.__spmHealth || []).some((x) => x.level === "note" && /audit history/.test(x.msg))), { l, h: await h2.page.evaluate(() => window.__spmHealth) });
+  } finally { await h2.close(); }
+};
