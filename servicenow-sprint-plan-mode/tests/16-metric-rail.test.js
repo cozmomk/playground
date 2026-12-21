@@ -25,6 +25,13 @@ module.exports = async (check) => {
     check("sprint-share bar under the number (5 of 80 points)", m.share === "6.3" && m.bar === "6.25%", m);
     check("title and footer stay clear of the column", m.clear, m);
     check("no points in the footer and no left-edge meter; the rest as in the quiet style", !m.footPts && !m.meter && m.quietBits, m);
+    const miss = await b.evaluate(() => { const vis = (e) => !!e && e.offsetParent !== null && getComputedStyle(e).display !== "none";
+      const r = (n) => { const c = document.getElementById(n + "_id"), m = c.querySelector(".spm-rail-miss"), bar = c.querySelector(".spm-rail-bar");
+        return { tags: [...m.children].map((x) => x.textContent).join(""), tip: m.title, below: !m.children.length || m.getBoundingClientRect().top >= bar.getBoundingClientRect().bottom,
+          inRail: c.querySelector(".spm-rail").contains(m), text: vis(c.querySelector(".spm-sk-misstext")) }; };
+      return { s1: r("STRY0000001"), s2: r("STRY0000002") }; });
+    check("missing fields as small letter tags in the column, under the bar; no text in the footer",
+      miss.s1.tags === "T" && miss.s2.tags === "EP" && miss.s2.below && miss.s2.inRail && !miss.s1.text && !miss.s2.text && /Missing Enhancement, Product/.test(miss.s2.tip), miss);
     const one = await b.evaluate(() => document.querySelectorAll("[id='STRY0000001_id'] .spm-rail").length);
     await h.wait(1500);
     check("one column per card, stable over time", one === 1 && (await b.evaluate(() => document.querySelectorAll("[id='STRY0000001_id'] .spm-rail").length)) === 1);
