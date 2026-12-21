@@ -128,6 +128,7 @@ function boardPage(db) {
   .avatar-xs .sub-avatar{width:24px;height:24px;display:flex;align-items:center;justify-content:center;background-size:24px 24px;border-radius:50%}
 </style></head><body style="margin:0;background:#2b4a55;font:14px Arial">
 <div class="sn-vtb" style="position:absolute;inset:0">
+  ${db.boardTitle ? `<div class="board-header" style="background:#fff;padding:8px 10px"><h2 class="board-title" style="margin:0;font:400 19px Arial">${db.boardTitle}</h2><div class="sub" style="font-size:12px;color:#678">Guided Board</div></div>` : ""}
   <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
     <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">2</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>

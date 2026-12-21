@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.19.1
+// @version      3.20.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.19.1";
+  const VERSION = "3.20.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -63,6 +63,7 @@
     boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
+    sprintTotalAnchor: "",                        // CSS selector of the board title for the sprint total; empty = find it
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     checklistItemTable: "checklist_item",         // checklist item names, for the boxes' tooltips (sketch only)
@@ -205,6 +206,7 @@
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
+    { section: "lanes", key: "sprintTotal", label: "Sprint total", hint: "On single-sprint boards (no swimlanes): stories, points and the share of the sprint capacity, beside the board's title", def: true },
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
     { section: "form", key: "condensed", label: "Condensed story form", hint: "Main fields only (Show all fields still works)", def: true }
   ];
@@ -2315,7 +2317,7 @@
   };
   const boardTotals = () => {
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
-    if (!settings().totals) { document.querySelectorAll(".spm-total").forEach((n) => n.remove()); return; }
+    if (!settings().totals) { document.querySelectorAll(".spm-total, .spm-sprint-total").forEach((n) => n.remove()); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
     const headers = [...document.querySelectorAll("li.v-lane-header-item")];
     if (!headers.length && document.querySelector("li.vtb-card")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
@@ -2344,6 +2346,7 @@
         }
       }
       showColumns("Points of the visible cards in this column");
+      sprintTotal(cards);
       return;
     }
     for (const sl of swimlanes) {
@@ -2362,6 +2365,71 @@
         "Points of the visible cards in this swimlane, all columns");
     }
     showColumns("Points of the visible cards in this column, all swimlanes");
+    document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());   // several sprints: no single total
+  };
+
+  // ---- Sprint total -------------------------------------------------------------
+  // On a board without swimlanes (one sprint, e.g. the Agile board's sprint tracking): the number
+  // of visible stories, their points, and the share of the sprint capacity (⚙), beside the board's
+  // title. Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, like the
+  // column totals. If no title can be found, it sits on a thin line above the column headers.
+  // An element's text without the script's own additions (the sprint total sits inside the title)
+  const ownText = (n) => { const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
+  const boardTitle = () => {
+    if (CFG.sprintTotalAnchor) { const n = document.querySelector(CFG.sprintTotalAnchor); if (n) return n; }
+    const cols = document.querySelector(".v-lane-headers, li.v-lane-header-item");
+    const pick = (sel) => {
+      const cands = [...document.querySelectorAll(sel)].filter((n) =>
+        !n.closest(".spm-ui, li.vtb-card, li.v-lane-header-item, li.swim-lane-li, .modal, #sn-spm-settings, a, button, nav, [role='tab'], [role='tablist']") &&
+        isShown(n) && /\bsprint\b/i.test(ownText(n)) && ownText(n).length < 120 &&
+        (!cols || !!(n.compareDocumentPosition(cols) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      // the innermost one: the title itself, not a wrapper around the whole header
+      return cands.find((n) => !cands.some((m) => m !== n && n.contains(m))) || null;
+    };
+    // real headings first; then anything styled as a title
+    return pick("h1, h2, h3, [role='heading']") || pick("[class*='title'], [class*='Title']");
+  };
+  const sprintTotal = (shown) => {
+    let box = document.querySelector(".spm-sprint-total");
+    if (!settings().totals || !settings().sprintTotal) { box?.remove(); return; }
+    const all = [...document.querySelectorAll("li.vtb-card")];
+    const stories = shown.filter((c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && NUM_RE.test(a.textContent.trim()); });
+    const pts = Math.round(stories.reduce((t, c) => t + cardPoints(c), 0) * 10) / 10;
+    const cap = capacity(), share = (pts / cap) * 100, hidden = all.length - shown.length;
+    const color = share > 100 ? C.red : share > 90 ? "#e0a800" : "color-mix(in srgb, currentColor 55%, transparent)";
+    const title = boardTitle();
+    const inline = !!title;
+    if (box && box.dataset.inline !== String(inline)) { box.remove(); box = null; }
+    if (!box) {
+      box = mk(document, inline ? "span" : "div", "", inline
+        ? "display:inline-flex;align-items:center;gap:.6em;margin-left:1.2em;padding-left:1em;vertical-align:middle;white-space:nowrap;" +
+          "border-left:1px solid color-mix(in srgb, currentColor 22%, transparent);font-size:.72em;font-weight:400;line-height:1.3"
+        : "display:flex;align-items:center;gap:.6em;padding:.35em .6em;font-size:.95em;white-space:nowrap");
+      box.className = "spm-ui spm-sprint-total";
+      box.dataset.inline = String(inline);
+      box.setAttribute("role", "status");
+    }
+    if (inline && box.parentElement !== title) title.appendChild(box);
+    if (!inline) {
+      const anchor = document.querySelector(".v-lane-headers") || document.querySelector("li.v-lane-header-item")?.parentElement;
+      if (!anchor) { box.remove(); return; }
+      if (box.nextElementSibling !== anchor) anchor.before(box);
+    }
+    const key = `${stories.length}|${pts}|${cap}|${hidden}`;
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const big = (t) => mk(document, "b", t, "font-size:1.25em;font-weight:700");
+    const muted = (t) => mk(document, "span", t, "opacity:.65");
+    const bar = mk(document, "span", "", "position:relative;display:inline-block;width:7em;height:.42em;border-radius:.21em;overflow:hidden;" +
+      "background:color-mix(in srgb, currentColor 15%, transparent)");
+    bar.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, Math.max(share, 2))}%;background:${color}`));
+    const pct = mk(document, "span", `${Math.round(share)}% of ${cap}`, share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
+    box.replaceChildren(
+      mk(document, "span", "", ""), bar, pct);
+    box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
+    if (hidden > 0) box.append(muted(`(filtered: ${hidden} hidden)`));
+    box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of a ${cap}-point sprint (capacity in ⚙)` +
+      (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
   };
 
   const removeCardTools = () => {
