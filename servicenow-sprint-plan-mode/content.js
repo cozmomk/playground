@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.18.1";
+  const VERSION = "3.19.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -178,8 +178,9 @@
     form: { title: "Story form", hint: "While Sprint Plan Mode is on and you roll a story over" }
   };
   const SETTINGS = [
-    { section: "cards", key: "sketchCards", label: "Sketch card layout", hint: "#number before the title, checklist boxes, size meter on the left edge, points next to the avatar, work-note count and age. Hides the card's description and field rows", def: false },
-    { section: "cards", key: "quietCards", label: "Quiet style", hint: "With the sketch layout: #number and labels on a top line, no pill borders, one muted status line, the checklist as a progress bar, missing fields as red text", def: true },
+    { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
+      hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
+      options: [["none", "Board default (no theme)"], ["quiet", "Quiet"], ["metric", "Metric rail: points in their own column"]] },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
@@ -195,16 +196,26 @@
     if (!settingsCache || Date.now() - settingsAt > 400) {
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem(KEY_SETTINGS)) || {}; } catch {}
+      // Card style replaced two switches in v3.19.0: "Sketch card layout" and "Quiet style". Saved
+      // settings from before keep their look; "pills" (the sketch layout without the quiet style)
+      // isn't offered any more but still works for anyone who had it.
+      if (saved.cardStyle === undefined && saved.sketchCards !== undefined) {
+        saved.cardStyle = !saved.sketchCards ? "none" : saved.quietCards === false ? "pills" : "quiet";
+      }
       settingsCache = { capacity: 80, ...Object.fromEntries(SETTINGS.map((d) => [d.key, d.def])), ...saved };
+      const style = settingsCache.cardStyle;
+      settingsCache.sketchCards = style === "quiet" || style === "metric" || style === "pills";
+      settingsCache.quietCards = style === "quiet" || style === "metric";
+      settingsCache.metricCards = style === "metric";
       settingsAt = Date.now();
     }
     return settingsCache;
   };
   const setSetting = (key, value) => {
-    const next = { ...settings(), [key]: value };
+    const { sketchCards, quietCards, metricCards, ...kept } = settings();   // derived from cardStyle
+    const next = { ...kept, [key]: value };
     localStorage.setItem(KEY_SETTINGS, JSON.stringify(next));
-    settingsCache = next;
-    settingsAt = Date.now();
+    settingsCache = null;   // re-derive the card style flags
   };
   const capacity = () => Math.max(1, Number(settings().capacity) || 80);
 
@@ -232,7 +243,7 @@
       li.vtb-card.spm-sketch .sn-card-component_summary,li.vtb-card.spm-sketch .sn-card-component_records,
       li.vtb-card.spm-sketch .sn-card-component_checklist,li.vtb-card.spm-sketch .vtb-compact-sla-checklist,
       li.vtb-card.spm-sketch .vtb-card-component_meta_last,li.vtb-card.spm-sketch .sn-card-component_labels{display:none !important}
-      li.vtb-card.spm-sketch.spm-sk-tabbed{padding-top:1.45em !important}
+      li.vtb-card.spm-sketch.spm-sk-tabbed:not(.spm-quiet){padding-top:1.45em !important}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper{display:flex !important;align-items:baseline;gap:.4em;padding-right:1.7em}
       li.vtb-card.spm-sketch .vtb-card-header-wrapper > .sn-card-component_headline{flex:1 1 auto;min-width:0}
       li.vtb-card.spm-sketch .vtb-card-component-meta-wrapper{display:flex !important;flex-direction:row !important;
@@ -283,6 +294,14 @@
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
+      /* Metric rail: points column on the right */
+      li.vtb-card.spm-metric{padding-right:3.9em !important}
+      li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
+      li.vtb-card.spm-metric .spm-sk-top{margin-right:0 !important}
+      li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
+      .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
+      .spm-rail .spm-rail-pts .spm-n{font-size:1.45em;font-weight:700;line-height:1}
+      .spm-rail .spm-rail-pts .spm-u{font-size:.66em;text-transform:uppercase;letter-spacing:.07em;opacity:.6}
       li.vtb-card.spm-sketch > .spm-roll:hover{background:color-mix(in srgb,currentColor 30%,transparent) !important}
       .spm-ui.spm-sk-num,.spm-ui.spm-sk-check,.spm-ui.spm-sk-foot{font-family:inherit;font-size:inherit;line-height:inherit;color:inherit}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
@@ -528,6 +547,23 @@
         h.dataset.section = section;
         h.append(el("div", sec.title, "font-weight:700;font-size:13px"), Object.assign(el("div", sec.hint), { className: "spm-hint" }));
         panel.appendChild(h);
+      }
+      if (d.type === "choice") {
+        const box = el("div", "", "padding:5px 0;border-top:1px solid #e6eaee");
+        box.dataset.key = d.key;
+        box.setAttribute("role", "radiogroup");
+        box.append(el("div", d.label, "font-weight:600"));
+        for (const [value, text] of d.options) {
+          const opt = el("label", "", "display:flex;gap:8px;align-items:center;padding:2px 0 2px 2px;cursor:pointer");
+          const rb = el("input"); rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value;
+          rb.checked = settings()[d.key] === value;
+          rb.addEventListener("change", () => { if (rb.checked) setSetting(d.key, value); });
+          opt.append(rb, el("span", text));
+          box.appendChild(opt);
+        }
+        box.append(Object.assign(el("div", d.hint), { className: "spm-hint" }));
+        panel.appendChild(box);
+        continue;
       }
       const row = el("label", "", "display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;border-top:1px solid #e6eaee");
       row.dataset.key = d.key;
@@ -1381,7 +1417,7 @@
     pill.dataset.key = key;
     const nm = /^(\S+)(\s.*)$/.exec(text);   // "5 pts": the number and its unit, so styles can weigh them
     const label = mk(document, "span");   // one inline box, so the space between number and unit is kept
-    if (nm && !busy) label.append(Object.assign(mk(document, "span", nm[1]), { className: "spm-n" }), document.createTextNode(nm[2]));
+    if (nm && !busy) label.append(Object.assign(mk(document, "span", nm[1]), { className: "spm-n" }), Object.assign(mk(document, "span", nm[2]), { className: "spm-u" }));
     else label.textContent = text;
     pill.replaceChildren(label);
     if (bar) {
@@ -1771,10 +1807,10 @@
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet");
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
   };
   // Dark or white text, whichever reads better on a label's colour
@@ -1790,6 +1826,7 @@
     if (!card.matches("li.vtb-card")) return;
     card.classList.add("spm-sketch");
     card.classList.toggle("spm-quiet", !!settings().quietCards);
+    card.classList.toggle("spm-metric", !!settings().metricCards);
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
     const quiet = !!settings().quietCards;
@@ -2037,6 +2074,42 @@
       fill.style.background = color;
       fill.style.opacity = color === "currentColor" ? ".55" : "1";
       meter.dataset.share = share.toFixed(1);
+    }
+
+    // Metric rail: the points in their own column on the right, large, with the sprint-share bar
+    // under them. Double-click the number to edit, as with the points pill.
+    let rail = card.querySelector(":scope > .spm-rail");
+    if (!settings().metricCards || !settings().points) rail?.remove();
+    else {
+      if (!rail || rail.dataset.num !== num || rail.dataset.inst !== INSTANCE) {
+        rail?.remove();
+        rail = mk(document, "div", "", "position:absolute;top:0;right:0;bottom:0;width:3.6em;display:flex;flex-direction:column;" +
+          "align-items:center;justify-content:center;gap:.3em;border-left:1px solid color-mix(in srgb, currentColor 14%, transparent)");
+        rail.className = "spm-ui spm-rail";
+        rail.dataset.num = num;
+        rail.dataset.inst = INSTANCE;
+        const rp = mk(document, "span", "", "display:inline-flex;cursor:text;color:inherit;line-height:1");
+        rp.className = "spm-pts spm-rail-pts";
+        rp.dataset.noBar = "1";
+        stopCardEvents(rp);
+        rp.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, rp); });
+        const bar = mk(document, "span", "", "position:relative;display:block;width:1.9em;height:.26em;border-radius:.13em;overflow:hidden;" +
+          "background:color-mix(in srgb, currentColor 14%, transparent)");
+        bar.className = "spm-rail-bar";
+        bar.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
+        rail.append(rp, bar);
+        card.appendChild(rail);
+      }
+      const rp = rail.querySelector(".spm-rail-pts");
+      if (rp && rp.isConnected && rp.dataset.busy !== "1") setPill(rp, info.points);
+      const pv = parseFloat(info.points), bar = rail.querySelector(".spm-rail-bar");
+      if (bar) {
+        const ok = settings().sizeBar && Number.isFinite(pv) && pv > 0, share = ok ? (pv / capacity()) * 100 : 0, c = shareColor(share);
+        bar.style.display = ok ? "" : "none";
+        bar.firstChild.style.width = `${Math.min(100, Math.max(share, 3))}%`;
+        bar.firstChild.style.background = c === "currentColor" ? "color-mix(in srgb, currentColor 55%, transparent)" : c;
+        rail.dataset.share = share.toFixed(1);
+      }
     }
   };
 
