@@ -21,6 +21,7 @@ const look = (b) => b.evaluate(() => {
       checkAfterSubs: k.querySelector(".spm-sk-check")?.previousElementSibling?.classList.contains("spm-card-sub") || false,
       ptsAfterAvatar: foot?.previousElementSibling?.classList.contains("vtb-card-assignees-meta") && foot.firstElementChild?.classList.contains("spm-sk-pts"),
       pts: foot?.querySelector(".spm-sk-pts")?.textContent, joined: k.classList.contains("spm-sk-avatar"),
+      ptsShown: foot?.querySelector(".spm-sk-pts")?.innerText,
       notes: vis(k.querySelector(".spm-sk-notes")) ? k.querySelector(".spm-sk-notes").textContent : null,
       age: vis(k.querySelector(".spm-sk-age")) ? k.querySelector(".spm-sk-age").textContent : null,
       stale: !!k.querySelector(".spm-sk-age.spm-sk-stale"), ageBg: k.querySelector(".spm-sk-activity") ? getComputedStyle(k.querySelector(".spm-sk-activity")).backgroundColor : "",
@@ -51,6 +52,7 @@ module.exports = async (check) => {
     check("Enhancement and Project lines still directly under the title row", s1.subsAfterTitle, s1);
     check("checklist as boxes: 1 of 3 ticked, under the subheaders; none without a checklist", s1.boxes === 3 && s1.done === 1 && s1.checkAfterSubs && s2.boxes === 0, { s1, s2 });
     check("footer: points right after the avatar, joined as one pill", s1.ptsAfterAvatar && s1.joined && s1.pts === "5 pts", s1);
+    check("points read \"5 pts\" on screen, with the space", s1.ptsShown === "5 pts", s1.ptsShown);
     check("work-note count and age (12, −15d); none on a story without work notes", s1.notes === "12" && s1.age === "−15d" && s2.notes === null && s2.age === null, { s1, s2 });
     check("slim footer: avatar about 1.5× the footer text, pills no taller than it", s1.act && s1.act.slim, s1.act);
     check("the board's avatar container shrinks with the avatar, which stays centred in the pill (photo and initials)",

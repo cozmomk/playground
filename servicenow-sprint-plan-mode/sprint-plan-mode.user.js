@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.16.1
+// @version      3.17.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.16.1";
+  const VERSION = "3.17.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -196,6 +196,7 @@
   };
   const SETTINGS = [
     { section: "cards", key: "sketchCards", label: "Sketch card layout", hint: "#number before the title, checklist boxes, size meter on the left edge, points next to the avatar, work-note count and age. Hides the card's description and field rows", def: false },
+    { section: "cards", key: "quietCards", label: "Quiet style (prototype)", hint: "With the sketch layout: no pill borders, one muted status line, the checklist as a progress bar, missing fields as red text", def: false },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
@@ -269,6 +270,29 @@
       li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:0 !important;right:0 !important;width:2.3em;height:2.3em;
         padding:.12em .22em 0 0 !important;border:0 !important;border-radius:0 .25em 0 0 !important;text-align:right;
         clip-path:polygon(0 0,100% 0,100% 100%);background:color-mix(in srgb,currentColor 16%,transparent) !important;line-height:1}
+      /* Quiet style (prototype): type and spacing instead of pills; colour only for exceptions */
+      li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{align-items:center !important;gap:.65em}
+      li.vtb-card.spm-quiet .spm-sk-foot{gap:.65em;color:color-mix(in srgb,currentColor 78%,transparent)}
+      li.vtb-card.spm-quiet.spm-sk-avatar .vtb-card-assignees-meta{border:0 !important;margin-right:0 !important;padding:0 !important}
+      li.vtb-card.spm-quiet .spm-sk-pts{border:0 !important;border-radius:0 !important;padding:0 !important;min-width:0 !important;align-self:center !important}
+      li.vtb-card.spm-quiet .spm-sk-pts .spm-n{font-weight:700}
+      li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{border:0 !important;border-left:1px solid color-mix(in srgb,currentColor 22%,transparent) !important;
+        border-radius:0 !important;padding:0 0 0 .65em !important;align-self:center !important;background:none !important;gap:.25em}
+      li.vtb-card.spm-quiet .spm-sk-prog[data-on="1"]{display:inline-flex !important}
+      li.vtb-card.spm-quiet .spm-sk-activity.spm-sk-stale{color:#a15c00 !important;font-weight:600}
+      li.vtb-card.spm-quiet .spm-sk-notes{border:0 !important;padding:0 !important;min-width:0 !important;gap:.25em}
+      li.vtb-card.spm-quiet .spm-sk-notes::before{content:"";width:1em;height:.9em;background:currentColor;opacity:.8;
+        -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat;
+        mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M2 1h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7l-4 3v-3H2a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1z' fill='none' stroke='black' stroke-width='1.4'/%3E%3C/svg%3E") center/contain no-repeat}
+      li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
+      li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
+      li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline !important}
+      li.vtb-card.spm-quiet .spm-enh-sub,li.vtb-card.spm-quiet .spm-proj-sub{display:inline !important}
+      li.vtb-card.spm-quiet .spm-proj-sub::before{content:" · "}
+      li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
+        border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
+      li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
+      li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card.spm-sketch > .spm-roll:hover{background:color-mix(in srgb,currentColor 30%,transparent) !important}
       .spm-ui.spm-sk-num,.spm-ui.spm-sk-check,.spm-ui.spm-sk-foot{font-family:inherit;font-size:inherit;line-height:inherit;color:inherit}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
@@ -1365,7 +1389,11 @@
     const key = `${text}|${bar ? share.toFixed(1) : ""}|${cap}`;
     if (pill.dataset.key === key) return;
     pill.dataset.key = key;
-    pill.replaceChildren(mk(document, "span", text));
+    const nm = /^(\S+)(\s.*)$/.exec(text);   // "5 pts": the number and its unit, so styles can weigh them
+    const label = mk(document, "span");   // one inline box, so the space between number and unit is kept
+    if (nm && !busy) label.append(Object.assign(mk(document, "span", nm[1]), { className: "spm-n" }), document.createTextNode(nm[2]));
+    else label.textContent = text;
+    pill.replaceChildren(label);
     if (bar) {
       const color = share > 25 ? "#c62828" : share > 10 ? "#e0a800" : "currentColor";
       pill.append(
@@ -1545,10 +1573,11 @@
   };
 
   // Missing-field icons (fields marked "not needed" for this story are left out)
+  const missingList = (num, info) => (CFG.noRolloverStates.test(info.stateLabel || "") || !settings().missing ? []
+    : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
   const renderMissing = (miss, num, info) => {
     if (!miss) return;
-    const closed = CFG.noRolloverStates.test(info.stateLabel || "");
-    const list = closed || !settings().missing ? [] : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field));
+    const list = missingList(num, info);
     const key = list.map((m) => m.field).join(",");
     if (miss.dataset.key === key) return;
     miss.dataset.key = key;
@@ -1713,7 +1742,7 @@
   const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed");
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
   };
   // Dark or white text, whichever reads better on a label's colour
@@ -1728,6 +1757,7 @@
   const sketchCard = (card, leaf, num, info) => {
     if (!card.matches("li.vtb-card")) return;
     card.classList.add("spm-sketch");
+    card.classList.toggle("spm-quiet", !!settings().quietCards);
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
     // #number before the title; opens the story like the STRY number link
@@ -1780,6 +1810,7 @@
             `padding:.08em .55em;font-size:.75em;line-height:1.3;border:1px solid ${l.border || l.bg};border-top:0;` +
             `border-radius:0 0 .4em .4em;background:${l.bg};color:${inkOn(l.bg)}`);
           t.className = "spm-sk-tab";
+          t.style.setProperty("--spm-lc", l.bg);
           t.title = l.name;
           return t;
         }), ...(more ? [Object.assign(mk(document, "span", more, "flex:0 0 auto;padding:.08em .45em;font-size:.75em;line-height:1.3;" +
@@ -1792,6 +1823,7 @@
     const src = card.querySelector(".vtb-checklist-compact, .sn-card-component_checklist .checklist-text-value .checklist-text-value");
     const m = src && /(\d+)\D+(\d+)/.exec(src.textContent);
     let ck = card.querySelector(".spm-sk-check");
+    let ckState = null;   // for the quiet style's footer progress bar
     if (!m || !Number(m[2])) ck?.remove();
     else {
       const done = Math.min(Number(m[1]), Number(m[2])), total = Number(m[2]);
@@ -1805,6 +1837,7 @@
       const named = !!(items && items.length === total && items.filter((i) => i.done).length === done);
       const list = named ? items : Array.from({ length: total }, (_, i) => ({ name: "", done: i < done }));
       const all = done === total;
+      ckState = { done, total, list, all };
       const key = `${done}/${total}|${named ? list.map((i) => (i.done ? "1" : "0") + i.name).join("\u0001") : ""}`;
       if (ck.dataset.key !== key) {
         ck.dataset.key = key;
@@ -1863,7 +1896,15 @@
         act.append(notes, age);
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em;margin-left:auto");
         miss.className = "spm-miss spm-sk-miss";
-        foot.append(pill, act, miss);
+        // Quiet style only (hidden otherwise): the checklist as a bar with "3/5", missing fields as text
+        const prog = mk(document, "span", "", "display:none;align-items:center;gap:.35em;cursor:help");
+        prog.className = "spm-sk-prog";
+        prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
+          "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
+        prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
+        const missText = mk(document, "span", "", `display:none;margin-left:auto;color:${C.red};font-weight:600;white-space:nowrap`);
+        missText.className = "spm-sk-misstext";
+        foot.append(pill, prog, act, miss, missText);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -1873,6 +1914,23 @@
         if (pill.isConnected && pill.dataset.busy !== "1") setPill(pill, info.points);
       }
       renderMissing(foot.querySelector(".spm-sk-miss"), num, info);
+      const prog = foot.querySelector(".spm-sk-prog"), missText = foot.querySelector(".spm-sk-misstext");
+      if (prog) {
+        prog.dataset.on = ckState ? "1" : "";
+        if (ckState) {
+          prog.firstChild.firstChild.style.width = `${Math.round((100 * ckState.done) / ckState.total)}%`;
+          prog.lastChild.textContent = ckState.all ? `✓ ${ckState.total}/${ckState.total}` : `${ckState.done}/${ckState.total}`;
+          prog.lastChild.style.color = ckState.all ? C.copy : "";
+          prog.title = `Checklist: ${ckState.done} of ${ckState.total} done\n` +
+            ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`).join("\n");
+        }
+      }
+      if (missText) {
+        const list = missingList(num, info);
+        missText.dataset.on = list.length ? "1" : "";
+        const t = list.length ? `No ${list.map((x) => x.label).join(" · ")}` : "";
+        if (missText.textContent !== t) missText.textContent = t;
+      }
       const ni = noteInfo[info.id];
       const notes = foot.querySelector(".spm-sk-notes"), age = foot.querySelector(".spm-sk-age");
       if (notes) {

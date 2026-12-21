@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.16.1**
+Current version: **3.17.0**
 
 ---
 
@@ -46,6 +46,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Project subheader** | The story's Project name under the Enhancement, only on cards whose story has a Project. |
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **One-line card footer** *(off by default)* | Avatar, icons, points, STRY number and age on one line. |
+| **Quiet style** *(prototype, off by default; needs the sketch layout)* | The sketch layout without pills: one muted status line, `avatar **5** pts │ ▬ 1/3 │ 💬 12 · 15d`, with the points number in bold, the checklist as a progress bar (items on hover), stale work notes in amber text, missing fields as red text ("No Enhancement · Product") instead of circles, Enhancement and Project on one line, label tabs as tinted chips, and a lighter ⇥ corner. |
 | **Sketch card layout** *(off by default)* | A redesigned card: **#2076** (the short story number, which opens the form) before the title; the Enhancement and Project lines; the checklist as **boxes** (☑☑☐☐), each showing its item's name on hover, all filled **green** once the checklist is complete; a slim footer with a smaller **avatar and points as one pill**, the **work-note count** and the **days since the last work note** (−15d) together in a second pill of the same height (hover or focus it to read the **last work note**: author, date and text), which turns **amber** once the last work note is more than 30 days old (`staleNoteDays` in `CFG`), and **E T P** on the right; the size bar as a **meter on the card's left edge**; and ⇥ as a **corner** that's always visible while Sprint Plan Mode is on. The board's description, field rows, checklist bar, label dots, STRY number and "updated … ago" are hidden (not removed) while it's on. **Labels** become **tabs hanging from the card's top edge**, each in the label's colour with its name (from the board's own label dots, no extra request). The one-line footer setting doesn't apply in this layout. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
@@ -87,7 +88,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.16.1 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.17.0 loaded in …`.
 
 ---
 
@@ -112,6 +113,7 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | Section | Setting | Default |
 | --- | --- | --- |
 | **Board cards** (mode on or off; ⇥ only while on) | Sketch card layout | off |
+| | Quiet style (prototype; with the sketch layout) | off |
 | | Points on cards | on |
 | | Story size bar | on |
 | | Sprint capacity (points), the size bar's 100% | 80 |
@@ -145,7 +147,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.16.1 code; line numbers refer to `content.js`.
+Verified against the v3.17.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -153,12 +155,12 @@ Verified against the v3.16.1 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1385); `work_notes` (only the fallback notes box, line 1071) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 622) | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen | `story_points` (board badge edit, line 1413); `work_notes` (only the fallback notes box, line 1095) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 646) | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with the sketch card layout on**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1560). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If refused, the tooltip says so | — |
-| `checklist_item` (**only with the sketch card layout on**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1664). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with the sketch card layout on**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1589). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If refused, the tooltip says so | — |
+| `checklist_item` (**only with the sketch card layout on**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1693). If refused, the boxes still show, unnamed | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
@@ -166,7 +168,7 @@ Verified against the v3.16.1 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 148).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1433), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1407). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1461), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1435). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -174,9 +176,9 @@ Verified against the v3.16.1 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2262).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2320).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2188).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2246).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 66).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -209,7 +211,7 @@ Verified against the v3.16.1 code; line numbers refer to `content.js`.
   cd tests && npm install && npx playwright install chromium && npm test
   ```
 
-  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, and its label tabs. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the one-line footer, the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip, and the quiet style. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
 ---
@@ -229,6 +231,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.17.0 | Quiet style prototype for the sketch layout (setting, off by default) |
 | 3.16.1 | Fix: the slimmer footer only shrank the avatar image, not the board's avatar container, so the pills stayed tall and photos sat off-centre |
 | 3.16.0 | Sketch layout: the last work note in a tooltip on the work-note pill (read on hover only); slimmer footer: smaller avatar, lighter and shorter pills |
 | 3.15.1 | Fix: with the sketch layout on, cards lost their white background (v3.14.0 changed the card's `overflow`, which the board uses to size it). Label tabs now hang inside the card's top edge |
