@@ -15,7 +15,7 @@ module.exports = async (check) => {
     check("hovering a box shows its checklist item", s1.map((x) => x.tip).join("|") === "Write the spec|Review with the team (done)|Sign-off", s1);
     check("the ticked box is the item that's done, not just the first", s1.map((x) => x.done).join() === "false,true,false", s1);
     check("a partly done checklist isn't green", s1.every((x) => x.bg !== "rgb(46, 125, 50)"), s1);
-    const whole = await b.evaluate(() => { const c = document.querySelector("[id='STRY0000003_id'] .spm-sk-check"); return { cls: c.classList.contains("spm-sk-complete"), tip: c.title }; });
+    const whole = await b.evaluate(() => { const c = document.querySelector("[id='STRY0000003_id'] .spm-sk-check"); return { cls: c.classList.contains("spm-sk-complete"), tip: c.getAttribute("aria-label") }; });
     check("a finished checklist shows all boxes filled green", s3.length === 2 && s3.every((x) => x.done && x.bg === "rgb(46, 125, 50)") && whole.cls && /complete/.test(whole.tip), { s3, whole });
     check("item names read only for cards with a checklist, asking for name and completion only",
       h.log.checklists.length > 0 && h.log.checklists.every((r) => r.fields === "checklist.document,name,complete,order" && !/STRY0000002/.test(r.query)), h.log.checklists);
