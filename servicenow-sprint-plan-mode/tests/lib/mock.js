@@ -215,7 +215,8 @@ function attach(page, db, log) {
     // Table API
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
-      return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => row(n, db[n])));
+      // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
+      return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.dropFields || []) delete r[f]; return r; }));
     }
     if (p.startsWith("/api/now/table/rm_story/")) {
       const n = p.split("/").pop().replace("_id", "");
