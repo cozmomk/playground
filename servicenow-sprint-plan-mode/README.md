@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.35.0**
+Current version: **3.36.0**
 
 ---
 
@@ -49,7 +49,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Sprint total** | On single-sprint boards (no swimlanes, such as the Agile board's sprint tracking): `3 stories 10 pts ▬▬ 83% of 12` beside the board's title (with Quiet / Metric rail, also "· 5 in progress with no notes"). It's measured against the **team's pooled capacity**: the sprint record's capacity field (`capacity`, `velocity`… or `CFG.sprintCapacityField`), or, if it has none, an estimate of the ⚙ capacity × the people with stories on the board. When **one person** is selected in the board's people filter, it uses that person's capacity (⚙) instead; with several selected, their capacities added. Cards are always measured against one person's capacity (⚙). Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, and says how many cards it hides. If the title can't be found, it sits on a thin line above the column headers. Not shown on boards with swimlanes, where it would add up several sprints. |
 | **Capacity rings** | On single-sprint boards: a ring around each person's avatar in the board's people filter, filled with the points of their stories against their capacity (⚙): **done** green (Complete, Closed), **doing** blue, **to do** grey (Draft, Ready); past 100% the overflow wraps round in red and the chip shows the percentage. Hover for the breakdown. Counts every card on the board, so the rings stay put as you filter. Matched to stories by the person's name. |
 | **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076**, **how long the story has been in its current step** (a small clock with "41d", tinted amber after 14 days on a story not finished; hover gives the step, since when, and the story's age. It comes from the audit history, or else the record history the form's activity stream shows; if neither can be read, the card shows the story's age instead, "9mo old"), its **state only when the column doesn't already show it**, and the **labels** as tinted chips on the right. The title and the Enhancement in grey. On stories with a Project, a small **blue folder** at the bottom right with the other indicators (in the Metric rail, with its E/T/P tags): hover shows the Project's status (Green / Yellow / Red) as a coloured dot, its name, number and phase, its state, its project manager, how long ago it started and its planned end date; click opens the project in a new tab. The **latest work note as its own line**: `2d "Met with stakeholders, got sign-off" · KK`, in lighter text, with the age in a small chip and the author's **initials right after the quote** (the full name is in the tooltip). Hover shows a speech-bubble icon: **click it to write a work note right on the card** (Save or Ctrl+Enter saves it to the story's Work notes, as you; Cancel or Esc writes nothing). Clicking the rest of the line opens the story; hovering it shows the full note with who wrote it, the date and the number of notes. After 14 days without a note on a story in progress only the **age chip** turns amber and the icon stays visible; a story with no notes reads "No work notes yet". Then the footer: avatar, **points**, the checklist as a progress bar (items on hover), and missing fields as soft letter tags (**E**, **T**, **P**; the names on hover). Quiet's colours are soft tints of ServiceNow's own theme colours (the Next Experience alert and info colours) when the page defines them, so they follow a theme change; otherwise the script's own. Clicking the checklist opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. |
-| **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. Missing fields show as small red letter tags (**E**, **T**, **P**) under the bar, with the names on hover, instead of text in the footer. **Column totals** become matching boxes at the right of each column header, lined up with the cards' points column (the board's ⋮ menu moves to their left). No points in the footer and no left-edge meter. |
+| **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. Missing fields show as small red letter tags (**E**, **T**, **P**) under the bar, with the names on hover, instead of text in the footer. On boards with swimlanes, each column's total in a lane is a matching square box over the cards' points column, and the swimlane's own total a square **Σ** box. **Column totals** become matching boxes at the right of each column header, lined up with the cards' points column (the board's ⋮ menu moves to their left). No points in the footer and no left-edge meter. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
 
@@ -90,7 +90,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.35.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.36.0 loaded in …`.
 
 ---
 
@@ -159,7 +159,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.35.0 code; line numbers refer to `content.js`.
+Verified against the v3.36.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -190,9 +190,9 @@ Verified against the v3.35.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3549).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3577).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3475).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3503).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -257,6 +257,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.36.0 | Metric rail: swimlane totals as square boxes too (each column's total over the cards' points column, the lane's total as a Σ box) |
 | 3.35.0 | Quiet: a calmer type scale (number, clock and note age 11px pills of one shape, title 15px, note 12px, state chip in sentence case); ⚙ Highlight overdue ages (off keeps ages grey); Project hover adds a status dot, the state and the planned end date |
 | 3.34.1 | Fix: time in step from the record history showed the story's age instead, because the history's story ids came back as link objects |
 | 3.34.0 | Quiet: time in this step as a clock ("41d", amber when overdue; hover for the step, since when, and the story's age); read from the audit history or, if that's refused, the record history behind the activity stream; else the story's age ("9mo old") instead of "updated Nd ago" |
