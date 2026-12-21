@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.49.1**
+Current version: **3.50.0**
 
 ---
 
@@ -42,7 +42,7 @@ You can see the sprint's total against the team's capacity, points per column, a
 
 <img src="docs/images/story-after.png" width="760" alt="The story view: key facts along the top, acceptance criteria, work notes on their own tab, and editable fields in the side column">
 
-The key facts sit along the top, acceptance criteria are in view, and work notes are separate from field changes. The story form's fields are in the side column, and you click a value to edit it. **Original view** switches back to the board's own layout.
+The key facts sit along the top, acceptance criteria are in view, and work notes are separate from field changes. The story form's fields are in the side column, and you click a value to edit it. The switch beside the arrows goes between **All fields** and **Board card**, the board's own layout.
 
 ### Moving unfinished work to the next sprint
 
@@ -107,7 +107,7 @@ Everything added to the board uses the board's own colours and font, and is size
 
 | Feature | What you see |
 | --- | --- |
-| **One story view** *(⚙ Card view > Story details)* | The card view becomes the one place for a story: the card's #number and its note line open it (the story form stays one click away through the STRY link in its header; ⇥ still uses the form). Its side column shows every field from the card view and the story form, grouped **Status** (state, points, sprint, release, blocked, and the blocked reason when blocked), **People** (assigned to, assignment group, opened by), **Planning** (enhancement, epic, project, project phase: searched within the story's project), **Classification** (theme, product) and **More fields**, folded (demand, defect, original task), with **Acceptance criteria** under the description (shown as text, red when empty: it's mandatory on the form). With short description, description and work notes, that is every field on the story form's scrum view. **Click a value to edit it**: a choice list for the state, a number box for points, a switch for blocked, search-as-you-type for reference fields (on the display fields each table has), a text box for acceptance criteria and the blocked reason; Enter (or Save) writes that one field with one PATCH, Esc cancels. Empty required fields read in red with their E/T/P tag. Reference fields also have a 🔍 that opens ServiceNow's own lookup window for the table; a pick there saves the field. Below the fields, the rest of the right panel in the same format: **Checklist** (tick items; type to add one at the end), **Labels** and **Attachments** (open in a new tab); the board's own panel (people, editing labels, uploads, reordering the checklist, starting a checklist) is hidden until you pick it from the links at the bottom. The work-note box sits under the Work notes tab, with Post beside it. The story's **title** sits in the top bar next to its number (click to edit it), and the description has its own heading. **Labels** lists every board label with a switch: it flips the board's own switch in its labels panel (loaded out of sight), so the board saves it as it always does; creating and renaming labels stay in the board's panel (**Create or rename**). An **Original view** button in the top bar switches all of the restyling off (the board's own card view) and **Story view** back on (⚙ Card view > Restyle the card view). The view keeps to four text sizes (11, 13, 14 and 20px) and one 16px margin in the main column. The form's own browser-side rules (UI policies, client scripts) don't run on these edits; the server's business rules and ACLs do. A field the story table doesn't have is left out. |
+| **One story view** *(⚙ Card view > Story details)* | The card view becomes the one place for a story: the card's #number and its note line open it (the story form stays one click away through the STRY link in its header; ⇥ still uses the form). Its side column shows every field from the card view and the story form, grouped **Status** (state, points, sprint, release, blocked, and the blocked reason when blocked), **People** (assigned to, assignment group, opened by), **Planning** (enhancement, epic, project, project phase: searched within the story's project), **Classification** (theme, product) and **More fields**, folded (demand, defect, original task), with **Acceptance criteria** under the description (shown as text, red when empty: it's mandatory on the form). With short description, description and work notes, that is every field on the story form's scrum view. **Click a value to edit it**: a choice list for the state, a number box for points, a switch for blocked, search-as-you-type for reference fields (on the display fields each table has), a text box for acceptance criteria and the blocked reason; Enter (or Save) writes that one field with one PATCH, Esc cancels. Empty required fields read in red with their E/T/P tag. Reference fields also have a 🔍 that opens ServiceNow's own lookup window for the table; a pick there saves the field. Below the fields, the rest of the right panel in the same format: **Checklist** (tick items; type to add one at the end), **Labels** and **Attachments** (open in a new tab); the board's own panel (people, editing labels, uploads, reordering the checklist, starting a checklist) is hidden until you pick it from the links at the bottom. The work-note box sits under the Work notes tab, with Post beside it. The story's **title** sits in the top bar next to its number (click to edit it), and the description has its own heading. **Labels** lists every board label with a switch: it flips the board's own switch in its labels panel (loaded out of sight), so the board saves it as it always does; creating and renaming labels stay in the board's panel (**Create or rename**). A switch in the top bar, beside the board's arrows, goes between **All fields** (this view) and **Board card** (the board's own card view, with none of the restyling) (⚙ Card view > Restyle the card view). The view keeps to four text sizes (11, 13, 14 and 20px) and one 16px margin in the main column. The form's own browser-side rules (UI policies, client scripts) don't run on these edits; the server's business rules and ACLs do. A field the story table doesn't have is left out. |
 | **Card view** *(⚙ Card view)* | When you open a card the board's way (its default view): a **key facts strip** under the header with the state and the time in this step (the clock, with its tooltip), points and share of the sprint (double-click the points to edit them, as on the card), assignee, sprint, checklist progress and the project (hover for its details, click to open it); and **Work notes / Field changes / Related** above the activity as underlined tabs (**Related**: first the story form's own related lists that have rows: **Scrum tasks**, **Prerequisite stories**, **Dependent stories** and **Tests**, each row with its number, short description, state, assignee and age; then the enhancement (or epic) itself, with a link to it, its short description, state, assignee and age; then up to 10 other stories under it, newest first, each with its number, short description, state, assignee and age; a number opens that record in a new tab, and "View all" lists every story) in the side panel's own style and colour, work notes first, each with its count, and a message on its own line when one is empty. The board's own parts stay where they are: the script only adds its own and hides entries with a stylesheet. |
 | **⇥ Copy to next sprint** | A small button near the top-right corner of each open card, 14px in from the edge so a column's scrollbar can't cover it, and taking clicks a little beyond its edges; shown while you hover over the card (always shown with Card style Quiet or Metric rail). One click opens the story's form and runs Copy Story, landing you in the side-by-side view. Hidden on Complete, Closed and Cancelled stories, on copies (titles starting "Copy of"), and while the mode is off. |
 | **Copy Story button** | A yellow **Copy Story** button in the form's top bar (ServiceNow's own action is in a menu). |
@@ -142,7 +142,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.49.1 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.50.0 loaded in …`.
 
 ---
 
@@ -182,7 +182,7 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | | Capacity rings on people | on |
 | | Capacity per person (cards, and the totals when one person is selected) | 80 |
 | | Team capacity (shown, read-only: from the sprint, or estimated) | — |
-| **Card view** | Restyle the card view (all of the below; also the Original view / Story view button in its top bar) | on |
+| **Card view** | Restyle the card view (all of the below; also the All fields / Board card switch in its top bar) | on |
 | | Key facts strip | on |
 | | Story details (one story view: every field, editable in place; the #number and note line open it) | on |
 | | Work notes apart from field changes | on |
@@ -217,7 +217,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.49.1 code; line numbers refer to `content.js`.
+Verified against the v3.50.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -319,6 +319,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.50.0 | Card view: the Original view / Story view button is now a switch that names both views, **All fields** and **Board card**, on the right beside the board's arrows |
 | 3.49.1 | Fix: quick search in the story view found nothing on instances where a "contains" condition matches nothing for the user (query ACLs); it then uses the keyword search the lookup window's "for text" box uses |
 | 3.49.0 | Card view: Original view / Story view button in its top bar (and ⚙ Restyle the card view); Labels as switches that work the board's own labels panel; one type scale (11, 13, 14, 20px) and one 16px margin |
 | 3.48.0 | Story view: the title in the top bar next to the number (click to edit), a Description heading, Post beside the note box, an Add or edit link on Labels. Fix: no more `sys_dictionary` read, which left red "insufficient access" messages on the next page for users who can't query it |

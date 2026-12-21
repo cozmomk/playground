@@ -76,8 +76,8 @@ const BOARD_CSS = `
   .date-calendar { display:inline; } .date-calendar::before { content:"•"; margin:0 6px; } .sn-card-component-time { color:#555; font-size:12px; }
   .vtb-card-details-stream .sn-widget-list li { list-style:none; padding:1px 0; } .vtb-card-details-stream .sn-widget-list-table-cell:first-child { display:inline-block; width:130px; margin-right:20px; text-align:right; color:#555; }
   .btn { background:#fff; border:1px solid #bdc0c4; border-radius:3px; padding:6px 9px; color:#2e2e2e; }
-  .modal-header { display:flex; align-items:center; padding:7px 14px !important; } .modal-title { order:1; flex:1; margin:0; font-size:17px; font-weight:400; color:#2e2e2e; }
-  .vtb-card-details-swap-btn-group { order:2; display:flex; } .modal-header .close { order:3; border:0; font-size:26px; line-height:1; margin-left:10px; color:#777; }
+  .modal-header { padding:7px 14px !important; min-height:32px; } .modal-title { margin:0; font-size:17px; line-height:31px; font-weight:400; color:#2e2e2e; }
+  .vtb-card-details-swap-btn-group { display:flex; } .modal-header .close { border:0; font-size:26px; line-height:1; margin-left:10px; color:#777; }
   .btn.icon-chevron-up, .btn.icon-chevron-down { width:32px; height:32px; background:#fff ${icon("<path d='M5 12.5l5-5 5 5' stroke-width='2'/>")} center/18px no-repeat; }
   .btn.icon-chevron-down { background-image:${icon("<path d='M5 7.5l5 5 5-5' stroke-width='2'/>")}; }
   .vtb-card-details .modal-body { min-height:552px; }

@@ -191,8 +191,8 @@ function boardPage(db) {
     const d = document.createElement('div');
     d.innerHTML = '<div class="vtb-card-details-modal modal in" role="dialog" name="vtb_card_details" aria-label="Card details: ' + title + '" style="position:fixed;inset:0;z-index:1050;overflow:auto">' +
       '<div class="vtb-card-details modal-dialog modal-lg card-modal card-details" style="width:900px;margin:30px auto"><div class="modal-content" style="background:#fff;display:block">' +
-      '<header class="modal-header" style="padding:12px 16px;border-bottom:1px solid #ddd"><button class="btn btn-icon close icon-cross" aria-label="Close">×</button>' +
-      '<div class="btn-group vtb-card-details-swap-btn-group"><button class="btn btn-default icon-chevron-up"></button><button class="btn btn-default icon-chevron-down"></button></div>' +
+      '<header class="modal-header" style="padding:12px 16px;border-bottom:1px solid #ddd"><button class="btn btn-icon close icon-cross" style="float:right" aria-label="Close">×</button>' +
+      '<div class="btn-group vtb-card-details-swap-btn-group" style="float:right"><button class="btn btn-default icon-chevron-up"></button><button class="btn btn-default icon-chevron-down"></button></div>' +
       '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
       '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
       '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
