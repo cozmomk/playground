@@ -26,7 +26,7 @@ module.exports = async (check) => {
       const e = c("STRY0000001").querySelector(".spm-enh-sub"), p = c("STRY0000001").querySelector(".spm-proj-sub");
       return { enhTip: e?.title, proj: p?.textContent, projAfterEnh: p?.previousElementSibling === e, projOnOthers: !!c("STRY0000002").querySelector(".spm-proj-sub") }; });
     check("Enhancement tooltip has no 'Enhancement' prefix", lines.enhTip === "ENHC0001001: Reliance reconciliation", lines.enhTip);
-    check("Project name under the Enhancement, only on the card with a project", lines.proj === "Kahua Project Delivery" && lines.projAfterEnh && !lines.projOnOthers, lines);
+    check("Project name under the Enhancement, only on the card with a project", lines.proj === "Field Tools Rollout" && lines.projAfterEnh && !lines.projOnOthers, lines);
 
     await h.turnOn();
     await h.wait(800);
