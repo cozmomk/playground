@@ -121,7 +121,7 @@ function boardPage(db) {
   const cell = (lane) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
-  return `<!doctype html><html><head><style>
+  return `<!doctype html><html><head><meta charset="utf-8"><style>
   /* avatar sizes as the board sets them: a fixed-size container around a fixed-size avatar */
   .avatar-xs.avatar-container{display:inline-block;width:30px;height:30px;padding:3px;box-sizing:border-box;vertical-align:middle}
   .avatar-xs .avatar{width:24px;height:24px;border-radius:50%;background:#456;color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden}
