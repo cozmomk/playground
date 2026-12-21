@@ -22,7 +22,7 @@ module.exports = async (check) => {
     check("⚙ shows an amber dot with the number of problems", dot === "1", dot);
     await h.page.click("#sn-spm-gear");
     const panel = await h.page.evaluate(() => document.querySelector("#sn-spm-settings .spm-health")?.textContent || "");
-    check("the panel lists the problem at the top, with Copy details", /Problems on this page \(1\)/.test(panel) && /"theme" isn't returned/.test(panel) && /Copy details/.test(panel), panel);
+    check("the panel shows one banner at the top; Details lists the problem, with Copy details", /⚠ 1 problem on this page/.test(panel) && /"theme" isn't returned/.test(panel) && /Copy details/.test(panel), panel);
 
     // one feature crashing: card badges break, totals keep working
     await b.evaluate(() => { document.createTreeWalker = () => { throw new Error("simulated change"); }; document.querySelectorAll(".spm-total").forEach((n) => n.remove()); });
@@ -54,6 +54,6 @@ module.exports = async (check) => {
     await h3.wait(800);
     await h3.page.click("#sn-spm-gear");
     const t = await h3.page.evaluate(() => document.querySelector("#sn-spm-settings .spm-health")?.textContent || "");
-    check("a healthy board: no dot, and the panel says nothing is out of place", /Nothing out of place/.test(t) && await h3.page.evaluate(() => !document.querySelector(".spm-health-dot")), t);
+    check("a healthy board: no dot and no banner", !t && await h3.page.evaluate(() => !document.querySelector(".spm-health-dot")), t);
   } finally { await h3.close(); }
 };

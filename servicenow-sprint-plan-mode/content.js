@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.27.0";
+  const VERSION = "3.28.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -204,11 +204,6 @@
   // Saved in this browser for this ServiceNow instance (localStorage), shared by all frames.
   const KEY_SETTINGS = "sn_spm_settings";
   // Grouped by where each one shows up; the ⚙ panel shows a heading per section, in this order
-  const SETTINGS_SECTIONS = {
-    cards: { title: "Board cards", hint: "On every card, whether Sprint Plan Mode is on or off (⇥ only while it's on)" },
-    lanes: { title: "Board columns and swimlanes", hint: "Totals in the column and swimlane headers" },
-    form: { title: "Story form", hint: "While Sprint Plan Mode is on and you roll a story over" }
-  };
   const SETTINGS = [
     { section: "cards", key: "cardStyle", type: "choice", label: "Card style", def: "none",
       hint: "Quiet and Metric rail: #number and labels on a top line, Enhancement and Project lines, checklist progress, work-note count and age, missing fields as text. They hide the card's description and field rows",
@@ -337,6 +332,14 @@
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
       li.vtb-card > .spm-roll[hidden]{display:none !important}
+      .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
+      input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
+      input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
+      input.spm-switch:checked{background:${C.original}}input.spm-switch:checked::after{left:14px}
+      input.spm-switch:focus-visible,.spm-style-opt:focus-within,.spm-chip:focus-within{outline:2px solid #278efc;outline-offset:1px}
+      .spm-tab{color:${C.muted}}.spm-tab.spm-tab-on{color:${C.navy};border-bottom-color:${C.original} !important}
+      .spm-style-opt + .spm-style-opt{border-left:1px solid ${C.border}}.spm-style-opt.spm-on{background:#e8f1fc;color:#0b4f9c;font-weight:600}
+      .spm-chip.spm-chip-off{opacity:.5}
       .spm-ring-chip .user-pill,.spm-ring-chip .avatar-container{position:relative}
       .spm-ring-chip .user-pill > :not(.spm-ring),.spm-ring-chip .avatar-container > :not(.spm-ring){position:relative;z-index:1}
       .spm-sk-activity.spm-sk-fresh{color:${C.copy} !important}
@@ -590,35 +593,100 @@
     dot.textContent = String(problems);
     gear.title = `Sprint Plan Mode: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
   };
-  // ⚙ > Fields every story should have: tick the ones your team requires, add your own
+  // ---- ⚙ Settings panel ---------------------------------------------------------
+  // Three tabs by where things show up (Cards, Totals, Rollover), one line per option with a
+  // switch, explanations in ⓘ tooltips, dependent options inline, and problems as one banner.
+  const SHORT = { points: "Points", sizeBar: "Story size bar", enhTitle: "Enhancement line", projectOnCards: "Project line",
+    rollover: "⇥ Copy to next sprint", missing: "Flag when empty", totals: "Column and swimlane totals",
+    sprintTotal: "Sprint total by the title", capacityRings: "Capacity rings on people",
+    sideBySide: "Side-by-side copy and original", condensed: "Condensed story form" };
+  const TABS = [
+    { id: "cards", title: "Cards", groups: [["Card style", ["cardStyle"]], ["On every card", ["points", "sizeBar", "enhTitle", "projectOnCards", "rollover"]], ["", ["missing"]]] },
+    { id: "totals", title: "Totals", groups: [["On the board", ["totals", "sprintTotal", "capacityRings"]], ["Capacity", ["@capacity"]]] },
+    { id: "rollover", title: "Rollover", groups: [["While rolling a story over", ["sideBySide", "condensed"]]] }
+  ];
+  const STYLE_PREVIEW = { none: [[5, 4], [11, 4]], quiet: [[4, 20], [9, 4], [15, 12]], metric: [[5, 15], [11, 15]] };
+  const KEY_TAB = "sn_spm_settings_tab";
+  const infoDot = (text, title) => {
+    const i = el("span", "i", `flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border-radius:50%;` +
+      `border:1px solid ${C.border};color:${C.muted};font:600 10px ${FONT};cursor:help`);
+    i.className = "spm-info";
+    i.setAttribute("aria-label", text);
+    hoverTip(i, () => showListTip(i, title, [text]));
+    return i;
+  };
+  const switchRow = (d) => {
+    const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5;cursor:pointer");
+    row.dataset.key = d.key;
+    const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-switch"; cb.checked = !!settings()[d.key];
+    cb.addEventListener("change", () => setSetting(d.key, cb.checked));
+    row.append(cb, el("span", SHORT[d.key] || d.label, "flex:1"));
+    if (d.hint) row.append(infoDot(d.hint, SHORT[d.key] || d.label));
+    return row;
+  };
+  const styleRow = (d) => {
+    const box = el("div", "", `display:flex;border:1px solid ${C.border};border-radius:6px;overflow:hidden`);
+    box.dataset.key = d.key;
+    box.setAttribute("role", "radiogroup");
+    const names = { none: "Board", quiet: "Quiet", metric: "Metric rail" };
+    for (const [value, text] of d.options) {
+      const opt = el("label", "", "flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;cursor:pointer;font-size:12px");
+      opt.className = "spm-style-opt";
+      opt.title = text;
+      const rb = el("input"); rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value; rb.className = "spm-visually-hidden";
+      rb.checked = settings()[d.key] === value;
+      rb.addEventListener("change", () => { if (rb.checked) { setSetting(d.key, value); box.querySelectorAll(".spm-style-opt").forEach((o) => o.classList.toggle("spm-on", o.contains(rb))); } });
+      opt.classList.toggle("spm-on", rb.checked);
+      const thumb = el("span", "", `position:relative;display:block;width:46px;height:22px;border:1px solid ${C.border};border-radius:3px;background:#fff`);
+      for (const [top, right] of STYLE_PREVIEW[value] || []) thumb.append(el("span", "", `position:absolute;left:4px;right:${right}px;top:${top}px;height:2px;background:#9fb3c2`));
+      if (value === "metric") thumb.append(el("span", "", `position:absolute;right:0;top:0;bottom:0;width:11px;border-left:1px solid ${C.border};background:#f4f6f8`));
+      opt.append(rb, thumb, el("span", names[value] || text));
+      box.append(opt);
+    }
+    const wrap = el("div");
+    wrap.append(box);
+    return wrap;
+  };
+  // Flag when empty: the master switch, then the fields as chips (click: on/off; ×: remove your own)
   const requiredFieldsBox = () => {
-    const box = el("div", "", "padding:2px 0 8px 24px");
+    const box = el("div", "", "padding:4px 0 2px;border-top:1px solid #f0f3f5");
     box.className = "spm-required-fields";
     const save = (list) => {
       setSetting("cardFields", list.map(({ field, label, icon, on, builtIn }) => ({ field, label, icon, on, builtIn: !!builtIn })));
-      for (const k of Object.keys(cardInfo)) delete cardInfo[k];   // read the stories again with the new fields
+      for (const k of Object.keys(cardInfo)) delete cardInfo[k];
       absentFields.clear();
       box.replaceWith(requiredFieldsBox());
     };
+    const d = SETTINGS.find((x) => x.key === "missing");
+    box.append(switchRow(d));
     const list = allCardFields();
-    box.append(el("div", "Fields every story should have", "font-weight:600"),
-      Object.assign(el("div", "A red letter shows on cards where one is empty. Use the field's name on the story table."), { className: "spm-hint" }));
+    const chips = el("div", "", "display:flex;flex-wrap:wrap;gap:5px;padding:4px 0 2px 36px");
     list.forEach((m, i) => {
-      const row = el("label", "", "display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer");
-      row.dataset.field = m.field;
-      const cb = el("input"); cb.type = "checkbox"; cb.checked = m.on !== false;
+      const chip = el("label", "", `display:inline-flex;align-items:center;gap:4px;border:1px solid ${C.border};border-radius:12px;padding:1px 8px 1px 2px;font-size:12px;cursor:pointer`);
+      chip.className = "spm-chip" + (m.on === false ? " spm-chip-off" : "");
+      chip.dataset.field = m.field;
+      chip.title = `${m.label || m.field} (field ${m.field}): ${m.on === false ? "not flagged" : "flagged when empty"}. Click to switch.`;
+      const cb = el("input"); cb.type = "checkbox"; cb.className = "spm-visually-hidden"; cb.checked = m.on !== false;
       cb.addEventListener("change", () => { list[i] = { ...m, on: cb.checked }; save(list); });
-      const tag = el("span", m.icon, `display:inline-flex;align-items:center;justify-content:center;min-width:1.5em;height:1.5em;padding:0 .25em;` +
-        `border-radius:.3em;background:${C.red};color:#fff;font:700 10px ${FONT}`);
-      row.append(cb, tag, el("span", m.label || m.field), el("span", m.field, `color:${C.muted};font-size:11px`));
-      if (!m.builtIn) row.append(Object.assign(smallButton("✕", (e) => { e.preventDefault(); list.splice(i, 1); save(list); }), { title: `Remove ${m.label || m.field}` }));
-      box.append(row);
+      chip.append(cb, el("span", m.icon, `display:inline-flex;align-items:center;justify-content:center;min-width:17px;height:17px;padding:0 3px;border-radius:9px;` +
+        `background:${m.on === false ? C.muted : C.red};color:#fff;font:700 9.5px ${FONT}`), el("span", m.label || m.field));
+      if (!m.builtIn) {
+        const x = smallButton("×", (e) => { e.preventDefault(); list.splice(i, 1); save(list); });
+        x.title = `Remove ${m.label || m.field}`;
+        x.style.cssText = "border:0;background:none;padding:0 0 0 2px;color:inherit;cursor:pointer;font-size:13px;line-height:1";
+        chip.append(x);
+      }
+      chips.append(chip);
     });
-    const add = el("div", "", "display:flex;gap:4px;align-items:center;margin-top:4px");
-    const inField = el("input", "", "width:7em;padding:2px 5px;font-size:12px"); inField.placeholder = "field, e.g. epic"; inField.className = "spm-input";
-    const inIcon = el("input", "", "width:3.2em;padding:2px 5px;font-size:12px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
-    const inLabel = el("input", "", "width:6.5em;padding:2px 5px;font-size:12px"); inLabel.placeholder = "label, e.g. Epic"; inLabel.className = "spm-input";
-    const msg = el("div", "", `color:${C.red};font-size:11px`);
+    const form = el("div", "", "display:none;gap:4px;align-items:center;padding:4px 0 0 36px");
+    form.className = "spm-add-field";
+    const plus = smallButton("+ Field", () => { form.style.display = "flex"; plus.style.display = "none"; inField.focus(); });
+    plus.style.cssText = `border:1px dashed ${C.border};border-radius:12px;background:none;padding:1px 8px;font-size:12px;color:${C.original};cursor:pointer`;
+    chips.append(plus);
+    const inField = el("input", "", "width:6.5em;padding:2px 5px;font-size:12px"); inField.placeholder = "field name"; inField.className = "spm-input";
+    const inIcon = el("input", "", "width:3em;padding:2px 5px;font-size:12px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
+    const inLabel = el("input", "", "width:6em;padding:2px 5px;font-size:12px"); inLabel.placeholder = "label"; inLabel.className = "spm-input";
+    const msg = el("div", "", `color:${C.red};font-size:11px;padding-left:36px`);
     const addBtn = smallButton("Add", () => {
       const field = inField.value.trim(), icon = inIcon.value.trim(), label = inLabel.value.trim() || field;
       if (!FIELD_RE.test(field)) { msg.textContent = "Field: letters, digits and underscores only, starting with a letter."; return; }
@@ -627,94 +695,115 @@
       list.push({ field, label, icon, on: true });
       save(list);
     });
-    add.append(inField, inIcon, inLabel, addBtn);
-    box.append(add, msg);
+    form.append(inField, inIcon, inLabel, addBtn);
+    box.append(chips, form, msg);
     return box;
   };
+  const capacityGroup = () => {
+    const box = el("div");
+    const row = el("label", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5");
+    row.dataset.key = "capacity";
+    const cap = el("input", "", "width:4em;padding:2px 6px;font-size:12px;text-align:right"); cap.type = "number"; cap.min = "1"; cap.step = "1";
+    cap.className = "spm-input"; cap.value = String(capacity());
+    cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
+    row.append(el("span", "Per person", "flex:1"), cap, el("span", "pts", `color:${C.muted}`),
+      infoDot("One person's capacity for a sprint. Cards and their size bars are measured against it, and so are the totals when one person is selected.", "Per person"));
+    let team = null;
+    try { team = window.top.__spmTeamCap || null; } catch {}
+    const trow = el("div", "", "display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid #f0f3f5");
+    trow.dataset.key = "teamCapacity";
+    const what = !team ? "shown on a single-sprint board" : team.why === "sprint" ? `from the sprint · ${team.cap} pts`
+      : team.why === "estimate" ? `estimated · ${team.people} × ${capacity()} = ${team.cap} pts` : team.why === "selected" ? `${team.people} selected · ${team.cap} pts` : `one person · ${team.cap} pts`;
+    trow.append(el("span", "Team", "flex:1"), el("span", what, `color:${C.muted};font-size:12px`),
+      infoDot("The sprint total and column totals are measured against the team's pooled capacity: the sprint record's capacity field, or an estimate of people × per-person capacity. With people selected in the board's filter, their capacities instead.", "Team"));
+    box.append(row, trow);
+    return box;
+  };
+  // Problems: one banner when there are any; Details opens the list with Copy details
   const healthSection = () => {
-    const list = healthList();
-    const box = el("div", "", "padding:6px 0 4px;border-top:2px solid #c9d1d8");
+    const list = healthList(), problems = list.filter((x) => x.level === "problem");
+    if (!list.length) return null;
+    const box = el("div", "", problems.length
+      ? "margin:0 12px 8px;background:#fff4d6;border:1px solid #f0d58a;color:#6b4700;border-radius:5px;padding:5px 8px;font-size:12px"
+      : `margin:0 12px 8px;background:#f4f6f8;border:1px solid ${C.line};color:${C.muted};border-radius:5px;padding:5px 8px;font-size:12px`);
     box.className = "spm-health";
-    const problems = list.filter((x) => x.level === "problem");
-    box.append(el("div", problems.length ? `Problems on this page (${problems.length})` : "Health", "font-weight:700;font-size:13px"));
-    if (!list.length) {
-      box.append(Object.assign(el("div", "Nothing out of place on this page."), { className: "spm-hint" }));
-      return box;
-    }
+    const head = el("div", "", "display:flex;gap:6px;align-items:center");
+    head.append(el("span", problems.length ? `⚠ ${problems.length} problem${problems.length === 1 ? "" : "s"} on this page` : `ℹ ${list.length} note${list.length === 1 ? "" : "s"} on this page`, "flex:1"));
+    const details = el("div", "", "display:none;margin-top:5px");
+    const toggle = smallButton("Details", () => { const open = details.style.display === "none"; details.style.display = open ? "block" : "none"; toggle.textContent = open ? "Hide" : "Details"; });
+    toggle.style.cssText = "border:0;background:none;padding:0;color:inherit;text-decoration:underline;cursor:pointer;font-size:12px";
+    head.append(toggle);
     for (const x of list) {
-      const row = el("div", "", "display:flex;gap:6px;padding:3px 0;font-size:12px;line-height:1.35");
-      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", `flex:0 0 auto;color:${x.level === "problem" ? "#a15c00" : C.muted}`), el("span", x.msg));
-      box.append(row);
+      const row = el("div", "", "display:flex;gap:6px;padding:2px 0;line-height:1.35");
+      row.append(el("span", x.level === "problem" ? "⚠" : "ℹ", "flex:0 0 auto"), el("span", x.msg));
+      details.append(row);
     }
     const copy = smallButton("Copy details", () => {
       const text = [`Sprint Plan Mode v${VERSION}`, `Page: ${location.pathname}`, ...list.map((x) =>
         `${x.level === "problem" ? "Problem" : "Note"} (${x.where}, ${new Date(x.at).toLocaleTimeString()}): ${x.msg}`)].join("\n");
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { copy.textContent = "Copied"; }, () => { window.prompt("Copy these details:", text); });
     });
-    box.append(Object.assign(el("div", "", "margin-top:4px"), {}), copy);
-    box.append(Object.assign(el("div", "Problems are also in the browser console (F12) as [Sprint Plan Mode] warnings. Switch the affected part off below if it looks wrong."), { className: "spm-hint" }));
+    copy.style.marginTop = "4px";
+    details.append(copy, Object.assign(el("div", "Also in the browser console (F12) as [Sprint Plan Mode] warnings."), { className: "spm-hint" }));
+    box.append(head, details);
     return box;
   };
   const openSettings = () => {
     const open = document.getElementById("sn-spm-settings");
     if (open) { open.remove(); return; }
     ensureStyles();
-    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px;max-height:calc(100vh - 90px);overflow-y:auto");
+    const panel = el("div", "", "position:fixed;bottom:66px;right:22px;z-index:2147483647;width:340px;max-height:calc(100vh - 90px);overflow-y:auto;" +
+      "padding:0;border-radius:8px");
     panel.id = "sn-spm-settings";
     panel.className = "spm-ui spm-box";
-    const head = el("div", "", "display:flex;align-items:center;margin-bottom:8px");
-    head.append(el("b", "Sprint Plan Mode settings", "flex:1;font-size:14px"), smallButton("✕", () => panel.remove()));
+    const head = el("div", "", "display:flex;align-items:center;gap:8px;padding:10px 12px 8px");
+    const close = smallButton("✕", () => panel.remove());
+    close.setAttribute("aria-label", "Close settings");
+    head.append(el("b", "Sprint Plan Mode", "flex:1;font-size:14px"), el("span", `v${VERSION}`, `font-size:11px;color:${C.muted}`), close);
     panel.appendChild(head);
-    panel.appendChild(healthSection());
-    const capRow = () => {   // the size bar's 100%: shown right under "Story size bar"
-      const row = el("label", "", "display:flex;gap:8px;align-items:center;padding:3px 0 6px 24px");
-      const cap = el("input", "", "width:64px"); cap.type = "number"; cap.min = "1"; cap.step = "1";
-      cap.className = "spm-input"; cap.value = String(capacity());
-      cap.addEventListener("change", () => { const v = Number(cap.value); if (v > 0) setSetting("capacity", v); else cap.value = String(capacity()); });
-      row.append(el("span", "Sprint capacity (points)", "flex:1"), cap);
-      return row;
-    };
-    let section = null;
-    for (const d of SETTINGS) {
-      if (d.section !== section) {
-        section = d.section;
-        const sec = SETTINGS_SECTIONS[section];
-        const h = el("div", "", "margin-top:10px;padding:6px 0 2px;border-top:2px solid #c9d1d8");
-        h.className = "spm-settings-section";
-        h.dataset.section = section;
-        h.append(el("div", sec.title, "font-weight:700;font-size:13px"), Object.assign(el("div", sec.hint), { className: "spm-hint" }));
-        panel.appendChild(h);
-      }
-      if (d.type === "choice") {
-        const box = el("div", "", "padding:5px 0;border-top:1px solid #e6eaee");
-        box.dataset.key = d.key;
-        box.setAttribute("role", "radiogroup");
-        box.append(el("div", d.label, "font-weight:600"));
-        for (const [value, text] of d.options) {
-          const opt = el("label", "", "display:flex;gap:8px;align-items:center;padding:2px 0 2px 2px;cursor:pointer");
-          const rb = el("input"); rb.type = "radio"; rb.name = `spm-${d.key}`; rb.value = value;
-          rb.checked = settings()[d.key] === value;
-          rb.addEventListener("change", () => { if (rb.checked) setSetting(d.key, value); });
-          opt.append(rb, el("span", text));
-          box.appendChild(opt);
+    const health = healthSection();
+    if (health) panel.appendChild(health);
+    const tabs = el("div", "", `display:flex;gap:16px;padding:0 12px;border-bottom:1px solid ${C.line}`);
+    tabs.setAttribute("role", "tablist");
+    const body = el("div", "", "padding:6px 12px 4px;min-height:250px");
+    let current = sessionStorage.getItem(KEY_TAB) || "cards";
+    if (!TABS.some((t) => t.id === current)) current = "cards";
+    const show = (id) => {
+      current = id;
+      sessionStorage.setItem(KEY_TAB, id);
+      for (const t of tabs.children) { const on = t.dataset.tab === id; t.classList.toggle("spm-tab-on", on); t.setAttribute("aria-selected", String(on)); }
+      body.replaceChildren();
+      const tab = TABS.find((t) => t.id === id);
+      body.dataset.tab = id;
+      for (const [title, keys] of tab.groups) {
+        if (title) body.append(el("div", title, `font-size:11px;font-weight:700;color:${C.muted};text-transform:uppercase;letter-spacing:.05em;margin:8px 0 5px`));
+        for (const k of keys) {
+          if (k === "@capacity") { body.append(capacityGroup()); continue; }
+          const d = SETTINGS.find((x) => x.key === k);
+          if (!d) continue;
+          body.append(d.type === "choice" ? styleRow(d) : k === "missing" ? requiredFieldsBox() : switchRow(d));
         }
-        box.append(Object.assign(el("div", d.hint), { className: "spm-hint" }));
-        panel.appendChild(box);
-        continue;
       }
-      const row = el("label", "", "display:flex;gap:8px;align-items:flex-start;padding:5px 0;cursor:pointer;border-top:1px solid #e6eaee");
-      row.dataset.key = d.key;
-      const cb = el("input"); cb.type = "checkbox"; cb.checked = !!settings()[d.key]; cb.style.marginTop = "3px";
-      cb.addEventListener("change", () => setSetting(d.key, cb.checked));
-      const txt = el("span");
-      txt.append(el("div", d.label, "font-weight:600"), Object.assign(el("div", d.hint), { className: "spm-hint" }));
-      row.append(cb, txt);
-      panel.appendChild(row);
-      if (d.key === "sizeBar") panel.appendChild(capRow());
-      if (d.key === "missing") panel.appendChild(requiredFieldsBox());
+    };
+    for (const t of TABS) {
+      const b = el("button", t.title, "border:0;background:none;padding:6px 0;font:600 13px inherit;cursor:pointer;border-bottom:2px solid transparent");
+      b.type = "button";
+      b.className = "spm-tab";
+      b.dataset.tab = t.id;
+      b.setAttribute("role", "tab");
+      b.addEventListener("click", () => show(t.id));
+      tabs.append(b);
     }
-    panel.appendChild(Object.assign(el("div", "Saved in this browser for this ServiceNow instance."), { className: "spm-hint" }));
+    panel.append(tabs, body);
+    const foot = el("div", "", `display:flex;padding:6px 12px 10px;font-size:11px;color:${C.muted}`);
+    const help = el("a", "Help", `margin-left:auto;color:${C.original}`);
+    help.href = "https://github.com/cozmomk/playground/tree/main/servicenow-sprint-plan-mode#readme";
+    help.target = "_blank";
+    help.rel = "noopener noreferrer";
+    foot.append(el("span", "Saved in this browser"), help);
+    panel.append(foot);
     document.body.appendChild(panel);
+    show(current);
   };
 
   const ensureToggle = () => {
@@ -2819,6 +2908,7 @@
     const hidden = all.length - shown.length;
     const tc = totalsCapacity(all, stories, hidden);
     boardCap = tc;
+    try { window.top.__spmTeamCap = tc; } catch {}   // for ⚙ > Totals > Team
     const cap = tc.cap, share = (pts / cap) * 100;
     const color = share > 100 ? C.red : share > 90 ? "#e0a800" : "color-mix(in srgb, currentColor 55%, transparent)";
     const title = boardTitle();
