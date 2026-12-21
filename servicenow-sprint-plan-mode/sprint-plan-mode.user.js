@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.36.0
+// @version      3.37.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.36.0";
+  const VERSION = "3.37.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -412,6 +412,23 @@
       li.vtb-card.spm-quiet .spm-sk-noterow{font-size:12px;margin-top:7px;line-height:17px;gap:6px}
       li.vtb-card.spm-quiet .spm-sk-composer{font-size:12px}
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{margin-top:7px !important}
+      li.vtb-card.spm-quiet .spm-sk-addck[data-on="1"]{display:inline-flex !important;visibility:hidden;color:color-mix(in srgb, currentColor 50%, transparent);
+        border-left:1px solid color-mix(in srgb,currentColor 22%,transparent);padding-left:.5em;outline:none}
+      li.vtb-card.spm-quiet:hover .spm-sk-addck[data-on="1"],li.vtb-card.spm-quiet:focus-within .spm-sk-addck[data-on="1"]{visibility:visible}
+      .spm-sk-addck:hover,.spm-sk-addck:focus-visible{color:rgb(var(--spm-info)) !important}
+      li.vtb-card.spm-quiet .spm-sk-prog[aria-expanded="true"] .spm-sk-progbar{box-shadow:0 0 0 2px color-mix(in srgb, rgb(var(--spm-info)) 25%, transparent)}
+      .spm-sk-ckdrawer{margin-top:8px;padding-top:6px;border-top:1px solid color-mix(in srgb, currentColor 14%, transparent);font-size:12.5px;line-height:1.35;cursor:default}
+      .spm-sk-ckhead{display:flex;align-items:baseline;gap:6px;font-size:11px;font-weight:600;color:color-mix(in srgb, currentColor 65%, transparent);margin-bottom:4px}
+      .spm-sk-ckhead .spm-sk-ckclose{margin-left:auto;cursor:pointer;border:0;background:none;color:inherit;font:inherit;font-size:13px;line-height:1;padding:0 2px;border-radius:3px}
+      .spm-sk-ckhead .spm-sk-ckclose:focus-visible{outline:2px solid #278efc}
+      .spm-sk-cklist{max-height:220px;overflow:auto;margin:0 -4px;padding:0 4px}
+      .spm-sk-ckrow{display:flex;align-items:flex-start;gap:8px;padding:3px 0;cursor:pointer}
+      .spm-sk-ckrow input{flex:0 0 auto;width:14px;height:14px;margin:1px 0 0;accent-color:${C.copy};cursor:pointer}
+      .spm-sk-ckrow.spm-sk-ckdone span{color:color-mix(in srgb, currentColor 55%, transparent);text-decoration:line-through;text-decoration-color:color-mix(in srgb, currentColor 35%, transparent)}
+      .spm-sk-ckrow.spm-sk-ckbusy{opacity:.6}
+      .spm-sk-ckfoot{display:flex;align-items:center;gap:8px;margin-top:5px;font-size:11.5px}
+      .spm-sk-ckfoot a{color:rgb(var(--spm-info));text-decoration:none;cursor:pointer}.spm-sk-ckfoot a:hover{text-decoration:underline}
+      .spm-sk-ckerr{color:#b3261e;font-size:11.5px;margin-top:3px}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -2156,7 +2173,15 @@
   // Read-only: the names of each story's checklist items and whether they're done, for the boxes'
   // tooltips. Only for cards that show a checklist. If refused, the boxes keep working unnamed.
   const checkInfo = {};
+  const checkEdited = {};   // story sys_id -> when a box was last ticked from the drawer
   let checksAt = 0, checksBusy = false, checksOff = false;
+  // Tick or untick one checklist item from the card's drawer: one PATCH of its "complete" field,
+  // as the user, the same change as ticking it on the story form
+  const setCheckItem = (itemId, done) => fetch(`/api/now/table/${CFG.checklistItemTable}/${itemId}`, {
+    method: "PATCH", credentials: "same-origin",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "X-UserToken": W.g_ck || "" },
+    body: JSON.stringify({ complete: done ? "true" : "false" })
+  }).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); });
   const fetchChecklists = (ids) => {
     ids = ids.filter((id) => /^\w+$/.test(id));
     if (checksOff || checksBusy || !ids.length) return;
@@ -2166,16 +2191,20 @@
     for (let k = 0; k < ids.length; k += 100) chunks.push(ids.slice(k, k + 100));
     chunks.reduce((prev, chunk) => prev.then(() =>
       api(`/api/now/table/${CFG.checklistItemTable}?sysparm_query=${encodeURIComponent(`checklist.documentIN${chunk.join(",")}^ORDERBYorder`)}` +
-        "&sysparm_fields=checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
+        "&sysparm_fields=sys_id,checklist.document,name,complete,order&sysparm_exclude_reference_link=true&sysparm_limit=2000")
         .then((rows) => {
           const got = {};
           for (const r of rows || []) {
             const doc = r["checklist.document"];
             const id = doc && typeof doc === "object" ? doc.value : doc;
             if (!id) continue;
-            (got[id] = got[id] || []).push({ name: String(r.name || "").trim(), done: String(r.complete) === "true" });
+            (got[id] = got[id] || []).push({ id: /^\w+$/.test(r.sys_id || "") ? r.sys_id : "", name: String(r.name || "").trim(), done: String(r.complete) === "true" });
           }
-          for (const id of chunk) checkInfo[id] = got[id] || [];
+          // a box just ticked in the drawer keeps its new state until the read catches up
+          for (const id of chunk) {
+            const mine = checkEdited[id] && Date.now() - checkEdited[id] < 5 * 60 * 1000 ? checkInfo[id] : null;
+            checkInfo[id] = mine && got[id] && mine.length === got[id].length ? mine : got[id] || [];
+          }
         })), Promise.resolve())
       .catch((err) => {
         checksOff = true;
@@ -2602,12 +2631,98 @@
     stepEl.setAttribute("aria-label", `${stepEl._spmTip.head}${stepEl._spmTip.lines.length ? ", " + stepEl._spmTip.lines.join(", ") : ""}`);
   };
 
+  // ---- Checklist drawer (Quiet / Metric rail) --------------------------------------------------
+  // Clicking the checklist bar opens a drawer at the bottom of the card, in the card's own flow
+  // (the cards below move down; nothing is laid over the board). Each item has a checkbox: one click
+  // saves that item (optimistic, put back if the save fails). Adding, renaming, removing and
+  // reordering stay on the story form, one click away.
+  const checklistPlusIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "15"); svg.setAttribute("height", "13"); svg.setAttribute("viewBox", "0 0 17 14"); svg.setAttribute("aria-hidden", "true");
+    for (const dd of ["M1.5 2.5l1.2 1.2 2-2.2", "M1.5 8l1.2 1.2 2-2.2", "M7 3h5M7 8.5h3", "M13.5 8.5v5M11 11h5"]) {
+      const p = document.createElementNS(NS, "path"); p.setAttribute("d", dd); p.setAttribute("fill", "none"); p.setAttribute("stroke", "currentColor");
+      p.setAttribute("stroke-width", "1.4"); p.setAttribute("stroke-linecap", "round"); p.setAttribute("stroke-linejoin", "round"); svg.append(p);
+    }
+    return svg;
+  };
+  const toggleDrawer = (card, leaf, num) => {
+    const open = card.querySelector(".spm-sk-ckdrawer");
+    if (open) { open.remove(); card.querySelector(".spm-sk-prog")?.setAttribute("aria-expanded", "false"); card.querySelector(".spm-sk-prog")?.focus(); return; }
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (!meta) return;
+    const dr = mk(document, "div");
+    dr.className = "spm-ui spm-sk-ckdrawer";
+    dr.dataset.num = num;
+    stopCardEvents(dr);
+    for (const ev of ["keydown", "keyup", "keypress"]) dr.addEventListener(ev, (e) => e.stopPropagation());
+    dr.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); toggleDrawer(card, leaf, num); } });
+    const head = mk(document, "div"); head.className = "spm-sk-ckhead";
+    const close = mk(document, "button", "×"); close.type = "button"; close.className = "spm-sk-ckclose"; close.setAttribute("aria-label", "Close the checklist");
+    close.addEventListener("click", (e) => { e.preventDefault(); toggleDrawer(card, leaf, num); });
+    head.append(mk(document, "span", "Checklist"), mk(document, "span", "", "font-weight:400"), close);
+    const list = mk(document, "div"); list.className = "spm-sk-cklist"; list.setAttribute("role", "group"); list.setAttribute("aria-label", "Checklist");
+    const err = mk(document, "div"); err.className = "spm-sk-ckerr"; err.hidden = true;
+    const foot = mk(document, "div"); foot.className = "spm-sk-ckfoot";
+    const edit = mk(document, "a", "Add, rename or reorder in the story ↗"); edit.href = "#";
+    edit.addEventListener("click", (e) => { e.preventDefault(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); });
+    foot.append(edit);
+    dr.append(head, list, err, foot);
+    meta.after(dr);
+    card.querySelector(".spm-sk-prog")?.setAttribute("aria-expanded", "true");
+    const info = cardInfo[num];
+    if (info && info.id && !(checkInfo[info.id] && checkInfo[info.id].some((i) => i.id))) fetchChecklists([info.id]);   // ids for saving
+    drawerFill(card, num, info, null, true);
+    setTimeout(() => dr.querySelector("input:not(:disabled)")?.focus(), 0);
+  };
+  const drawerFill = (card, num, info, ckState, force) => {
+    const dr = card.querySelector(".spm-sk-ckdrawer");
+    if (!dr || !info) return;
+    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
+    if (meta && dr.previousElementSibling !== meta) meta.after(dr);
+    const items = checkInfo[info.id] || [];
+    const key = items.map((i) => `${i.id}:${i.done ? 1 : 0}:${i.name}`).join("\u0001") + `|${checksOff}`;
+    if (!force && dr.dataset.key === key) return;
+    dr.dataset.key = key;
+    const list = dr.querySelector(".spm-sk-cklist"), count = dr.querySelector(".spm-sk-ckhead > span:nth-child(2)");
+    const done = items.filter((i) => i.done).length;
+    count.textContent = items.length ? `${done} of ${items.length}` : "";
+    if (!items.length) {
+      list.replaceChildren(mk(document, "div", checksOff ? "The checklist items can't be read here; open the story to see them." : "Loading…",
+        "color:color-mix(in srgb, currentColor 55%, transparent);padding:3px 0"));
+      return;
+    }
+    const focused = document.activeElement && dr.contains(document.activeElement) ? document.activeElement.dataset.item : "";
+    list.replaceChildren(...items.map((it, i) => {
+      const row = mk(document, "label"); row.className = "spm-sk-ckrow" + (it.done ? " spm-sk-ckdone" : "");
+      const box = mk(document, "input"); box.type = "checkbox"; box.checked = it.done; box.dataset.item = it.id || `n${i}`;
+      if (!it.id) { box.disabled = true; row.title = "This item can't be changed here; open the story"; }
+      const name = mk(document, "span", it.name || `Item ${i + 1}`);
+      row.append(box, name);
+      box.addEventListener("change", () => {
+        const want = box.checked, err = dr.querySelector(".spm-sk-ckerr");
+        err.hidden = true;
+        it.done = want; checkEdited[info.id] = Date.now();
+        row.classList.toggle("spm-sk-ckdone", want); row.classList.add("spm-sk-ckbusy"); box.disabled = true;
+        const refresh = () => { const c = card.querySelector(".spm-sk-check"); if (c) c.dataset.key = ""; dr.dataset.key = ""; };
+        refresh();
+        setCheckItem(it.id, want).then(() => {
+          logEvent(`${num} checklist item ${want ? "checked" : "unchecked"} from the card`);
+        }).catch((e) => {
+          it.done = !want; box.checked = !want; row.classList.toggle("spm-sk-ckdone", !want); refresh();
+          err.textContent = `Not saved (${e.message}). Try again, or change it in the story.`; err.hidden = false;
+        }).finally(() => { row.classList.remove("spm-sk-ckbusy"); box.disabled = false; if (dr.isConnected && !dr.contains(document.activeElement)) box.focus(); });
+      });
+      return row;
+    }));
+    if (focused) list.querySelector(`input[data-item="${focused}"]`)?.focus();
+  };
+
   // ---- Sketch card layout ---------------------------------------------------------------
   // #2076 before the title · Enhancement and Project lines · checklist boxes · footer: avatar and
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon, .spm-sk-ckdrawer";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
     card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
@@ -2722,7 +2837,9 @@
     let ckState = null;   // for the quiet style's footer progress bar
     if (!m || !Number(m[2])) ck?.remove();
     else {
-      const done = Math.min(Number(m[1]), Number(m[2])), total = Number(m[2]);
+      const total = Number(m[2]), saved = checkInfo[info.id];
+      const local = !!(saved && checkEdited[info.id] && Date.now() - checkEdited[info.id] < 5 * 60 * 1000 && saved.length === total);
+      const done = local ? saved.filter((i) => i.done).length : Math.min(Number(m[1]), total);
       if (!ck) {
         ck = mk(document, "div", "", "display:flex;flex-wrap:wrap;gap:.25em;align-items:center;margin:.3em 0");
         ck.className = "spm-ui spm-sk-check";
@@ -2793,9 +2910,27 @@
         const miss = mk(document, "span", "", "display:inline-flex;gap:.15em;margin-left:auto");
         miss.className = "spm-miss spm-sk-miss";
         // Quiet style only (hidden otherwise): the checklist as a bar with "3/5", missing fields as text
-        const prog = mk(document, "span", "", "display:none;align-items:center;gap:.35em;cursor:help");
+        const prog = mk(document, "span", "", "display:none;align-items:center;gap:.35em;cursor:pointer");
         prog.className = "spm-sk-prog";
-        hoverTip(prog, () => prog._spmTip && showListTip(prog, prog._spmTip.head, prog._spmTip.lines));
+        prog.setAttribute("role", "button");
+        hoverTip(prog, () => { if (!card.querySelector(".spm-sk-ckdrawer")) prog._spmTip && showListTip(prog, prog._spmTip.head, prog._spmTip.lines); });
+        stopCardEvents(prog);
+        const toggle = (e) => { e.preventDefault(); hideNoteTip(); toggleDrawer(card, leaf, num); };
+        prog.addEventListener("click", toggle);
+        prog.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") toggle(e); });
+        // No checklist: a checklist-plus icon (on hover) that opens the story, where one is added
+        const addCk = mk(document, "span", "", "display:none;align-items:center;cursor:pointer");
+        addCk.className = "spm-sk-addck";
+        addCk.tabIndex = 0;
+        addCk.setAttribute("role", "button");
+        addCk.setAttribute("aria-label", "Add a checklist: opens the story");
+        addCk.append(checklistPlusIcon());
+        stopCardEvents(addCk);
+        hoverTip(addCk, () => showListTip(addCk, "Add a checklist", ["Opens the story"]));
+        addCk.tabIndex = 0;
+        const openStory = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
+        addCk.addEventListener("click", openStory);
+        addCk.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") openStory(e); });
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
@@ -2815,7 +2950,7 @@
         // No work notes yet where none are expected (Draft, Ready, finished): quiet text
         const none = mk(document, "span", "no notes", "display:none;opacity:.6;white-space:nowrap");
         none.className = "spm-sk-nonote";
-        foot.append(pill, prog, act, add, none, miss, missText);
+        foot.append(pill, prog, addCk, act, add, none, miss, missText);
       }
       const want = av ? av.nextElementSibling : meta.firstElementChild;
       if (want !== foot) av ? av.after(foot) : meta.prepend(foot);
@@ -2834,9 +2969,13 @@
           prog.lastChild.style.color = ckState.all ? C.copy : "";
           prog._spmTip = { head: ckState.all ? `Checklist complete (${ckState.total} of ${ckState.total})` : `Checklist: ${ckState.done} of ${ckState.total} done`,
             lines: ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`) };
-          prog.setAttribute("aria-label", prog._spmTip.head);
+          prog.setAttribute("aria-label", `${prog._spmTip.head}. Opens the checklist`);
+          prog.setAttribute("aria-expanded", card.querySelector(".spm-sk-ckdrawer") ? "true" : "false");
         }
       }
+      const addCkEl = foot.querySelector(".spm-sk-addck");
+      if (addCkEl) addCkEl.dataset.on = !ckState && !(checkInfo[info.id] && checkInfo[info.id].length) ? "1" : "";
+      drawerFill(card, num, info, ckState);
       if (missText) {
         const list = missingList(num, info);
         missText.dataset.on = list.length ? "1" : "";

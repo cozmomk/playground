@@ -1,4 +1,4 @@
-// Quiet style: clicking the checklist opens the card the board's default way (its own card click);
+// Quiet style: clicking the checklist opens its drawer on the card (not the board's card view);
 // the note line opens the story form (to write a note); double-clicking the points still edits them
 // without opening the card; hovering shows exactly one tooltip at a time (no native title alongside).
 const { start } = require("./lib/harness");
@@ -23,17 +23,20 @@ module.exports = async (check) => {
     const views = () => b.evaluate(() => ({ quick: window.quickViews, forms: window.formsOpened, tips: document.querySelectorAll(".spm-note-tip").length }));
     await b.click("[id='STRY0000001_id'] .spm-sk-prog");
     const v1 = await views();
-    check("clicking the checklist opens the card the board's way, and closes the tooltip", v1.quick === 1 && v1.forms === 0 && v1.tips === 0, v1);
+    const drawer = await b.evaluate(() => !!document.querySelector("[id='STRY0000001_id'] .spm-sk-ckdrawer"));
+    check("clicking the checklist opens its drawer on the card (not the card view), and closes the tooltip", drawer && v1.quick === 0 && v1.forms === 0 && v1.tips === 0, { v1, drawer });
+    await b.click("[id='STRY0000001_id'] .spm-sk-prog");
+    await h.wait(200);
     await b.dblclick("[id='STRY0000001_id'] .spm-sk-pts");
     await h.wait(200);
     const v3 = await b.evaluate(() => ({ quick: window.quickViews, editing: !!document.querySelector("[id='STRY0000001_id'] input") }));
-    check("double-clicking the points still edits them, without opening the card", v3.quick === 1 && v3.editing, v3);
+    check("double-clicking the points still edits them, without opening the card", v3.quick === 0 && v3.editing, v3);
     await b.press("[id='STRY0000001_id'] input", "Escape");
     await h.wait(200);
     await b.click("[id='STRY0000001_id'] .spm-sk-noterow");
     await h.until(() => b.evaluate(() => window.formsOpened === 1), 4000, "form");
     const v2 = await views();
-    check("clicking the note line opens the story form (to write a note), not the quick view", v2.quick === 1 && v2.forms === 1 && v2.tips === 0, v2);
+    check("clicking the note line opens the story form (to write a note), not the quick view", v2.quick === 0 && v2.forms === 1 && v2.tips === 0, v2);
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };
