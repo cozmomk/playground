@@ -232,6 +232,20 @@ function attach(page, db, log) {
       const ids = (((/documentkeyIN([^^]*)/.exec(u.searchParams.get("sysparm_query") || "")) || [])[1] || "").split(",");
       return json(ids.flatMap((id) => { const r = db[id.replace("_id", "")]; return r && r.stepDays !== undefined ? [{ documentkey: id, sys_created_on: ago(r.stepDays) }, { documentkey: id, sys_created_on: ago(r.stepDays + 9) }] : []; }));
     }
+    // The record history (what the form's activity stream shows): one set per story with history
+    // (db.<n>.noHistory: none kept yet), and its state lines; refused when db.historyDenied
+    if (p === "/api/now/table/sys_history_set" || p === "/api/now/table/sys_history_line") {
+      const q = u.searchParams.get("sysparm_query") || "";
+      (log.history = log.history || []).push(p.split("/").pop() + ":" + q);
+      if (db.historyDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      if (p.endsWith("sys_history_set")) {
+        const ids = (((/idIN([^^]*)/.exec(q)) || [])[1] || "").split(",");
+        return json(ids.filter((id) => { const r = db[id.replace("_id", "")]; return r && !r.noHistory; }).map((id) => ({ sys_id: "set_" + id.replace("_id", ""), id })));
+      }
+      const sets = (((/setIN([^^]*)/.exec(q)) || [])[1] || "").split(",");
+      return json(sets.flatMap((sid) => { const r = db[sid.replace("set_", "")]; return r && r.stepDays !== undefined && /field=state/.test(q) ?
+        [{ set: sid, update_time: ago(r.stepDays) }, { set: sid, update_time: ago(r.stepDays + 9) }] : []; }));
+    }
     if (p === "/api/now/table/rm_story" && req.method() === "GET") {
       const nums = (u.searchParams.get("sysparm_query") || "").replace("numberIN", "").split(",");
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
