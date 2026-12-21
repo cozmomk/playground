@@ -3,6 +3,7 @@
 // and the bar's count follows at once; a refused save puts the box back and says so. Esc or the
 // bar again closes it. Editing the list itself is left to the story ("Add, rename or reorder in the
 // story"). A card with no checklist shows a checklist-plus icon on hover that opens the story.
+// ⚙ > Cards > Checklists off hides all of it and stops reading checklists.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
 
@@ -64,6 +65,23 @@ module.exports = async (check) => {
     await b.click(`${n2} .spm-sk-addck`);
     await h.until(() => b.evaluate((f) => window.formsOpened === f + 1, forms0), 4000, "form").catch(() => {});
     check("clicking it opens the story (where the checklist is added), not the card view", await b.evaluate((f) => window.formsOpened === f + 1 && window.quickViews === 0, forms0));
+    // ⚙ > Cards > Checklists, off: no bar, no drawer, no add icon, no checkbox row; nothing more read
+    await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);
+    await h.wait(200);
+    const openBefore = await b.evaluate(() => !!document.querySelector(".spm-sk-ckdrawer"));
+    await h.page.click("#sn-spm-gear");
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
+    await h.page.click("#sn-spm-settings [data-key='checklists']");
+    await h.page.click("#sn-spm-gear");
+    await h.until(() => b.evaluate(() => !document.querySelector(".spm-sk-ckdrawer, .spm-sk-check")), 4000, "gone").catch(() => {});
+    await h.wait(600);
+    const reads = h.log.checklists.length;
+    const off = await b.evaluate(() => { const vis = (e) => !!e && getComputedStyle(e).display !== "none" && getComputedStyle(e).visibility !== "hidden";
+      return { bars: [...document.querySelectorAll(".spm-sk-prog")].filter(vis).length, adds: [...document.querySelectorAll(".spm-sk-addck")].filter((e) => getComputedStyle(e).display !== "none").length,
+        drawer: !!document.querySelector(".spm-sk-ckdrawer"), boxes: !!document.querySelector(".spm-sk-check") }; });
+    check("Checklists off: no checklist bar, drawer, add icon or boxes on any card", openBefore && off.bars === 0 && off.adds === 0 && !off.drawer && !off.boxes, { off, openBefore });
+    await h.wait(1500);
+    check("Checklists off: no more checklist reads", h.log.checklists.length === reads, { before: reads, after: h.log.checklists.length });
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 };

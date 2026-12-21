@@ -1,6 +1,6 @@
 // Sketch card layout (off by default): #number before the title, Enhancement and Project lines,
 // checklist boxes, footer [avatar|points] [work notes] [age] … [E T P], size meter on the left
-// edge, ⇥ as a corner that's always visible while the mode is on (not on "Copy of" stories).
+// edge, ⇥ as a small button near the top-right corner, always visible while the mode is on (not on "Copy of" stories).
 // The board's description, field rows, checklist bar and number/age are hidden, never removed.
 // Work-note counts are read without the notes' text, falling back to the Table API.
 const { start } = require("./lib/harness");
@@ -33,7 +33,7 @@ const look = (b) => b.evaluate(() => {
         return { h: ar.height, avatar: avr.height, container: cr.height, centred, fits: cr.height <= avr.height + 1 && pr.height <= avr.height + 4, slim: avr.height <= fs * 1.6 && ar.height <= avr.height + 3, sameHeight: Math.abs(ar.height - pr.height) <= 1, sameRow: Math.abs(ar.top - pr.top) <= 1, inside: a.contains(k.querySelector(".spm-sk-notes")) && a.contains(k.querySelector(".spm-sk-age")) }; })(),
       missText: miss?.textContent, missRight: miss && meta ? meta.getBoundingClientRect().right - miss.getBoundingClientRect().right < 14 : false,
       meter: m ? { left: Math.round(m.getBoundingClientRect().left - r.left), share: m.dataset.share, h: m.firstChild.style.height } : null,
-      corner: g ? { shown: getComputedStyle(g).display !== "none", opacity: getComputedStyle(g).opacity, topRight: Math.abs(g.getBoundingClientRect().top - r.top) < 3 && Math.abs(r.right - g.getBoundingClientRect().right) < 3 } : null };
+      corner: g ? { shown: getComputedStyle(g).display !== "none", opacity: getComputedStyle(g).opacity, topRight: g.getBoundingClientRect().top - r.top <= 8 && r.right - g.getBoundingClientRect().right >= 12 && r.right - g.getBoundingClientRect().right <= 20 } : null };
   };
   return { s1: one("STRY0000001"), s2: one("STRY0000002"), s3: one("STRY0000003") };
 });
@@ -61,7 +61,7 @@ module.exports = async (check) => {
     check("age turns amber after 30 days (−45d), not at −15d", s3.age === "−45d" && s3.stale && s3.ageBg === "rgb(255, 224, 138)" && !s1.stale, { s1: [s1.age, s1.stale], s3: [s3.age, s3.stale, s3.ageBg] });
     check("E/T/P at the right end of the footer", s2.missText === "EP" && s2.missRight, s2);
     check("size meter on the card's left edge (5 of 80 points)", s1.meter && s1.meter.left <= 1 && s1.meter.share === "6.3", s1.meter);
-    check("⇥ corner in the top-right, visible without hovering while the mode is on", s1.corner && s1.corner.shown && s1.corner.opacity === "1" && s1.corner.topRight, s1.corner);
+    check("⇥ in the top-right, inset from the edge, visible without hovering while the mode is on", s1.corner && s1.corner.shown && s1.corner.opacity === "1" && s1.corner.topRight, s1.corner);
     check("no ⇥ on the Complete story", s3.corner && !s3.corner.shown, s3.corner);
     // v3.14.0 regression: the board sizes cards with overflow:hidden around floated content; the
     // sketch layout must not change it, or every card collapses to its padding
