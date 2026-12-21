@@ -19,7 +19,7 @@ module.exports = async (check) => {
         right: Math.abs(rr.right - kr.right) < 1 && Math.abs(rr.top - kr.top) < 1 && Math.abs(rr.bottom - kr.bottom) < 1,
         clear: title.right <= rr.left + 0.5 && foot.right <= rr.left + 0.5,
         footPts: vis(c.querySelector(".spm-sk-foot .spm-sk-pts")), meter: vis(c.querySelector(":scope > .spm-sk-meter")),
-        quietBits: !!c.querySelector(".spm-sk-top .spm-sk-num") && vis(c.querySelector(".spm-sk-prog")) && vis(c.querySelector(".spm-proj-sub")) };
+        quietBits: !!c.querySelector(".spm-sk-top .spm-sk-num") && vis(c.querySelector(".spm-sk-prog")) && vis(c.querySelector(".spm-sk-projicon")) };
     });
     check("points in a right-hand column: big number over PTS, full height of the card", m.num === "5" && m.unit === "pts" && m.big && m.right, m);
     check("sprint-share bar under the number (5 of 80 points)", m.share === "6.3" && m.bar === "6.25%", m);
