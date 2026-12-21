@@ -118,7 +118,7 @@ function boardPage(db) {
           <a class="sn-card-component-detail open-record-button" style="display:block;width:100%;color:inherit" href="rm_story.do?sys_id=${n}_id">${n}</a>
           <sn-time-ago class="sn-card-component-time" style="display:block"><time><span>2mo ago</span></time></sn-time-ago>
         </div></div></div></li>`;
-  const cell = (lane) => `<li id="lane_${lane}" class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
+  const cell = (lane) => `<li${db.noLaneIds ? "" : ` id="lane_${lane}"`} class="vtb-lane" style="list-style:none;width:320px;background:#9cc">
     <div class="card-draggable-area"><div class="lane-body-wrapper"><ul class="vtb-lane-body" style="padding:0;margin:0">
     ${Object.entries(db).filter(([, r]) => r.lane === lane && !r.deleted && !r.copyOf).map(([n, r]) => card(n, r)).join("")}</ul></div></div></li>`;
   return `<!doctype html><html><head><style>
@@ -131,11 +131,11 @@ function boardPage(db) {
   <div class="v-lane-headers"><ul style="display:flex;gap:8px;padding:0;margin:6px 0">${[["A", "Draft"], ["B", "Ready"]].map(([l, t]) =>
     `<li id="lane_${l}" class="v-lane-header-item" style="list-style:none;width:320px"><header class="vtb-lane-header" style="background:#6aa;color:#fff;padding:10px;display:flex;gap:8px">
     <div class="vtb-lane-header-title"><label>${t}</label></div><span class="lane-count">2</span><span style="margin-left:auto">⋮</span></header></li>`).join("")}</ul></div>
-  <ul class="swim-lanes" style="padding:0;margin:0">
+  ${db.noSwimlanes ? `<ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${cell("A")}${cell("B")}</ul>` : `<ul class="swim-lanes" style="padding:0;margin:0">
     <li id="swim_lane_1" class="swim-lane-li" style="list-style:none"><div class="vtb-swim-lane-container">
       <div class="swim-lane-header" style="background:#bdd;padding:6px"><div class="title" style="display:flex;gap:8px"><div class="vtb-swimlane-header-title"><label>BA 2026-10-05</label></div><span>4</span></div></div>
       <div class="swim-lane-body"><ul class="vtb-lanes-sortable" style="display:flex;gap:8px;padding:0;margin:0">${cell("A")}${cell("B")}</ul></div></div></li>
-  </ul>
+  </ul>`}
 </div>
 <script>
   // A minimal jQuery: handlers bound with .on() are kept per element, as jQuery does, so

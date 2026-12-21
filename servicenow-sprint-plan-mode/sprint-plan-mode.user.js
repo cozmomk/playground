@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.19.0
+// @version      3.19.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.19.0";
+  const VERSION = "3.19.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2317,13 +2317,35 @@
     if (!CFG.boardTotals || !document.body || !isBoardFrame()) return;
     if (!settings().totals) { document.querySelectorAll(".spm-total").forEach((n) => n.remove()); return; }
     const swimlanes = [...document.querySelectorAll("li.swim-lane-li")];
-    if (!swimlanes.length) {
-      if (document.querySelector("li.vtb-card")) warnOnce("totals", "Swimlanes (li.swim-lane-li) not found; point totals skipped");
-      return;
-    }
-    if (!document.querySelector("li.v-lane-header-item")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
+    const headers = [...document.querySelectorAll("li.v-lane-header-item")];
+    if (!headers.length && document.querySelector("li.vtb-card")) warnOnce("columns", "Column headers (li.v-lane-header-item) not found; column totals skipped");
     ensureStyles();
     const colTotals = {};
+    const showColumns = (tip) => {
+      for (const h of headers) {
+        totalColumn(h.querySelector("header.vtb-lane-header") || h, afterCount(h.querySelector(".vtb-lane-header-title")), colTotals[h.id] || 0, tip);
+      }
+    };
+    // A board without swimlanes: each column's own cards. Columns are matched to their headers by
+    // id (lane_<id>, as with swimlanes); if the board's columns carry no ids, by position: the
+    // cards that sit under each header.
+    if (!swimlanes.length) {
+      const cards = [...document.querySelectorAll("li.vtb-card")].filter(isShown);
+      if (!cards.length) return;
+      const cells = [...document.querySelectorAll("li.vtb-lane")].filter((c) => c.id && headers.some((h) => h.id === c.id));
+      if (cells.length) {
+        for (const cell of cells) for (const card of cell.querySelectorAll("li.vtb-card")) if (isShown(card)) colTotals[cell.id] = (colTotals[cell.id] || 0) + cardPoints(card);
+      } else {
+        const cols = headers.map((h) => ({ id: h.id, r: h.getBoundingClientRect() }));
+        for (const card of cards) {
+          const r = card.getBoundingClientRect(), x = (r.left + r.right) / 2;
+          const col = cols.find((c) => x >= c.r.left && x <= c.r.right);
+          if (col) colTotals[col.id] = (colTotals[col.id] || 0) + cardPoints(card);
+        }
+      }
+      showColumns("Points of the visible cards in this column");
+      return;
+    }
     for (const sl of swimlanes) {
       const laneShown = isShown(sl);
       let laneTotal = 0;
@@ -2339,10 +2361,7 @@
       totalLane(afterCount(sl.querySelector(".vtb-swimlane-header-title")), laneTotal,
         "Points of the visible cards in this swimlane, all columns");
     }
-    for (const h of document.querySelectorAll("li.v-lane-header-item")) {
-      totalColumn(h.querySelector("header.vtb-lane-header") || h, afterCount(h.querySelector(".vtb-lane-header-title")), colTotals[h.id] || 0,
-        "Points of the visible cards in this column, all swimlanes");
-    }
+    showColumns("Points of the visible cards in this column, all swimlanes");
   };
 
   const removeCardTools = () => {
