@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.34.0**
+Current version: **3.34.1**
 
 ---
 
@@ -90,7 +90,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.34.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.34.1 loaded in …`.
 
 ---
 
@@ -158,7 +158,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.34.0 code; line numbers refer to `content.js`.
+Verified against the v3.34.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -166,12 +166,12 @@ Verified against the v3.34.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, project manager and start dates (`project.phase`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 1743); `work_notes` (the fallback notes box, line 1407; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2249) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 958); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, project manager and start dates (`project.phase`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 1747); `work_notes` (the fallback notes box, line 1411; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2283) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 962); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1924). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
-| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 2121). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1928). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
+| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 2125). If refused, the boxes still show, unnamed | — |
 | `sys_audit` (**only with Card style Quiet or Metric rail**) | For the stories on the board: when their **state** last changed (`documentkey`, `sys_created_on`; state changes only), for the time in this step | — |
 | `sys_history_set`, `sys_history_line` (**only with Card style Quiet or Metric rail, and only if `sys_audit` can't be read**) | The record history the form's activity stream shows: each story's history set (`sys_id`, `id`), then its **state** lines (`set`, `update_time`; state only). A story with no history kept yet shows its age. If neither can be read, every card shows the story's age and ⚙ notes it | — |
 
@@ -181,7 +181,7 @@ Verified against the v3.34.0 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 181).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1791), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1765). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1795), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1769). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -189,9 +189,9 @@ Verified against the v3.34.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3440).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3515).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3366).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3441).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -256,6 +256,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.34.1 | Fix: time in step from the record history showed the story's age instead, because the history's story ids came back as link objects |
 | 3.34.0 | Quiet: time in this step as a clock ("41d", amber when overdue; hover for the step, since when, and the story's age); read from the audit history or, if that's refused, the record history behind the activity stream; else the story's age ("9mo old") instead of "updated Nd ago" |
 | 3.33.0 | The Project folder moves to the bottom right with the indicators (Quiet) and to the Metric rail's E/T/P row |
 | 3.32.0 | Quiet: the note's author as initials right after the quote (wrapped notes are cut to about three lines so the initials stay in view); missing fields as soft E/T/P tags instead of red text; colours from ServiceNow's theme where defined |
