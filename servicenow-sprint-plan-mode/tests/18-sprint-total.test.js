@@ -20,8 +20,8 @@ module.exports = async (check) => {
     const t = await read(b);
     // visible stories: 1 (5) + 2 (3) + 3 (2) = 10 pts; STRY0000004 is hidden by the filter
     check("beside the board title, on the same line", t.inTitle && t.sameLine, t);
-    check("visible stories and points, and the share of the capacity (10 of 8 = 125%)", /^3 stories 10 pts\s*125% of 8\s*\(filtered: 1 hidden\)$/.test(t.text) && t.bar === "100%", t);
-    check("the tooltip explains what's counted and what's hidden", /10 pts on 3 visible stories: 125% of a 8-point sprint/.test(t.tip) && /1 card is hidden by the board's filter/.test(t.tip), t.tip);
+    check("visible stories and points, and the share of the capacity (10 of 8 = 125%)", /^3 stories 10 pts\s*125% of 8 \(one person\)\s*\(filtered: 1 hidden\)$/.test(t.text) && t.bar === "100%", t);
+    check("the tooltip explains what's counted and what's hidden", /10 pts on 3 visible stories: 125% of one person's capacity, 8 points/.test(t.tip) && /1 card is hidden by the board's filter/.test(t.tip), t.tip);
     await h.wait(1200);
     const places = [];
     for (let i = 0; i < 6; i++) { const r = await read(b); places.push(`${r.count}:${r.inTitle}`); await h.wait(260); }

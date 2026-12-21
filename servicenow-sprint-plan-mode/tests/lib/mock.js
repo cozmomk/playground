@@ -182,7 +182,9 @@ function attach(page, db, log) {
     theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
     "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""),
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
-    "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || "")
+    "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
+    sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
+    assigned_to: allField(r.assignee || "U1", r.assignee === "U2" ? "Ann Lee" : "Kim Kay")
   });
   const flat = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v.value]));
   return page.context().route(`${HOST}/**`, async (route) => {
@@ -256,7 +258,7 @@ function attach(page, db, log) {
       return json(ids.flatMap((id) => ((db[id.replace("_id", "")] || {}).items || []).map(([name, done], i) =>
         ({ "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
     }
-    if (p === "/api/now/table/rm_sprint/S1") return json(SPRINTS.S1);
+    if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
     if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});
     return route.fulfill({ status: 404, body: "not mocked: " + p });
