@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.33.0";
+  const VERSION = "3.34.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -349,7 +349,10 @@
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-sketch{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
         --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
-      .spm-sk-step{white-space:nowrap}.spm-sk-step.spm-sk-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 55%, currentColor);font-weight:600}
+      .spm-sk-step{white-space:nowrap;display:inline-flex;align-items:center;gap:.25em;border-radius:.3em;padding:0 .35em;line-height:1.5;cursor:default;
+        color:color-mix(in srgb, currentColor 80%, transparent)}.spm-sk-step:empty{display:none}
+      .spm-sk-step.spm-sk-due{background:color-mix(in srgb, rgb(var(--spm-warn)) 22%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);font-weight:600}
+      .spm-sk-step[data-kind="age"]{padding:0;color:color-mix(in srgb, currentColor 65%, transparent)}
       .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
         background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info));white-space:nowrap}
       li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline-flex !important}
@@ -2172,32 +2175,57 @@
       .catch((err) => noteOnce("note-texts", `Couldn't read the latest work notes for the cards (${err.message}); the note line shows the age only`))
       .finally(() => { noteTextsBusy = false; });
   };
-  // Days in this step: when the state last changed, from the audit history (state changes only); a
-  // story never moved since it was made counts from its creation. If the audit history can't be
-  // read, the days since the last update are shown instead, labelled as such.
-  const stateDates = {};   // story sys_id -> ms
-  let stateDatesBusy = false, stateDatesAt = 0, stepMode = "audit";
+  // Days in this step: when the state last changed. Read from the audit history (state changes
+  // only); if that isn't readable, from the record history the form's activity stream shows
+  // (sys_history_set / sys_history_line); a story never moved counts from its creation. If neither
+  // is readable, the card shows the story's age instead, labelled as such.
+  const stateDates = {};   // story sys_id -> ms (0: never moved, counts from creation; null: not known)
+  let stateDatesBusy = false, stateDatesAt = 0, stepMode = "audit";   // audit | history | age
+  const stepQueries = {
+    audit: (chunk) => api(`/api/now/table/sys_audit?sysparm_query=${encodeURIComponent(`tablename=${CFG.table}^fieldname=state^documentkeyIN${chunk.join(",")}^ORDERBYDESCsys_created_on`)}` +
+      `&sysparm_fields=documentkey,sys_created_on&sysparm_limit=${chunk.length * 10}`)
+      .then((rows) => {
+        if (!(rows || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
+        const out = {};
+        for (const id of chunk) out[id] = 0;
+        for (const r of rows || []) { const t = parseUtc(r.sys_created_on); if (r.documentkey in out && t > out[r.documentkey]) out[r.documentkey] = t; }
+        return out;
+      }),
+    history: (chunk) => api(`/api/now/table/sys_history_set?sysparm_query=${encodeURIComponent(`table=${CFG.table}^idIN${chunk.join(",")}`)}` +
+      `&sysparm_fields=sys_id,id&sysparm_limit=${chunk.length * 3}`)
+      .then((sets) => {
+        if (!(sets || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
+        const out = {}, bySet = {};
+        for (const id of chunk) out[id] = null;   // no history kept for it yet: not known
+        for (const st of sets || []) if (st.id in out && /^\w+$/.test(st.sys_id || "")) { out[st.id] = 0; bySet[st.sys_id] = st.id; }
+        const setIds = Object.keys(bySet);
+        if (!setIds.length) return out;
+        return api(`/api/now/table/sys_history_line?sysparm_query=${encodeURIComponent(`setIN${setIds.join(",")}^field=state`)}` +
+          `&sysparm_fields=set,update_time&sysparm_exclude_reference_link=true&sysparm_limit=${setIds.length * 10}`)
+          .then((lines) => {
+            for (const l of lines || []) {
+              const setId = l.set && typeof l.set === "object" ? l.set.value : l.set, id = bySet[setId], t = parseUtc(l.update_time);
+              if (id && t > out[id]) out[id] = t;
+            }
+            return out;
+          });
+      })
+  };
   const fetchStateDates = (ids) => {
-    if (stateDatesBusy || stepMode === "updated") return;
+    if (stateDatesBusy || stepMode === "age") return;
     const want = ids.filter((id) => /^\w+$/.test(id) && !(id in stateDates));
     if (!want.length && Date.now() - stateDatesAt < 5 * 60 * 1000) return;
     const ask = want.length ? want : ids.filter((id) => /^\w+$/.test(id));
     if (!ask.length) return;
     stateDatesBusy = true;
     stateDatesAt = Date.now();
-    const chunks = [];
+    const mode = stepMode, chunks = [];
     for (let k = 0; k < ask.length; k += 50) chunks.push(ask.slice(k, k + 50));
-    chunks.reduce((prev, chunk) => prev.then(() =>
-      api(`/api/now/table/sys_audit?sysparm_query=${encodeURIComponent(`tablename=${CFG.table}^fieldname=state^documentkeyIN${chunk.join(",")}^ORDERBYDESCsys_created_on`)}` +
-        `&sysparm_fields=documentkey,sys_created_on&sysparm_limit=${chunk.length * 10}`)
-        .then((rows) => {
-          if (!(rows || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
-          for (const id of chunk) if (!(id in stateDates)) stateDates[id] = 0;
-          for (const r of rows || []) { const t = parseUtc(r.sys_created_on); if (r.documentkey in stateDates && t > stateDates[r.documentkey]) stateDates[r.documentkey] = t; }
-        })), Promise.resolve())
+    chunks.reduce((prev, chunk) => prev.then(() => stepQueries[mode](chunk).then((out) => Object.assign(stateDates, out))), Promise.resolve())
       .catch((err) => {
-        stepMode = "updated";
-        noteOnce("step-days", `Couldn't read when stories changed state (audit history: ${err.message}); the cards show the days since the last update instead`);
+        if (mode === "audit") { stepMode = "history"; stateDatesAt = 0; return; }   // try the record history next
+        stepMode = "age";
+        noteOnce("step-days", `Couldn't read when stories changed state (audit history and record history: ${err.message}); the cards show each story's age instead`);
       })
       .finally(() => { stateDatesBusy = false; });
   };
@@ -2455,6 +2483,25 @@
     }
     return "";
   };
+  // Time in this step (Quiet): a clock with "41d" on the top line, tinted amber when it's been
+  // CFG.nudgeNoteDays or more on a story not finished; hover tells the step, since when, and the
+  // story's age. When the state history isn't readable: the story's age, "9mo old", instead.
+  const shortAge = (ms) => {
+    const days = daysSince(ms);
+    if (days === null) return "";
+    if (days < 60) return `${days}d`;
+    const mo = Math.round(days / 30.44);
+    return mo < 24 ? `${mo}mo` : `${Math.round((days / 365.25) * 10) / 10}y`;
+  };
+  const fmtDay = (ms) => new Date(ms).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  const clockIcon = () => {
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("width", "10"); svg.setAttribute("height", "10"); svg.setAttribute("viewBox", "0 0 12 12"); svg.setAttribute("aria-hidden", "true");
+    const c = document.createElementNS(NS, "circle"); c.setAttribute("cx", "6"); c.setAttribute("cy", "6"); c.setAttribute("r", "5");
+    const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M6 3v3l2 1.3");
+    for (const e of [c, p]) { e.setAttribute("fill", "none"); e.setAttribute("stroke", "currentColor"); e.setAttribute("stroke-width", "1.4"); svg.append(e); }
+    return svg;
+  };
   const stepAge = (card, num, info) => {
     const top = card.querySelector(".spm-sk-top");
     if (!top) return;
@@ -2464,6 +2511,7 @@
       box.className = "spm-sk-stepbox";
       const status = mk(document, "span"); status.className = "spm-sk-status";
       const step = mk(document, "span"); step.className = "spm-sk-step";
+      hoverTip(step, () => step._spmTip && showListTip(step, step._spmTip.head, step._spmTip.lines));
       box.append(status, step);
     }
     const num0 = top.querySelector(".spm-sk-num");
@@ -2471,20 +2519,31 @@
     // the state only when the column doesn't already say it
     const col = columnName(card), state = (info.stateLabel || "").trim();
     const showState = !!state && col.toLowerCase() !== state.toLowerCase();
-    const since = stepMode === "audit" ? (info.id in stateDates ? (stateDates[info.id] || info.created) : 0) : info.updated;
-    const d = daysSince(since);
+    const known = stepMode !== "age" && info.id in stateDates && stateDates[info.id] !== null;
+    const waiting = stepMode !== "age" && !(info.id in stateDates);   // still being read: nothing yet
+    const kind = known ? "step" : waiting ? "" : "age";
+    const since = kind === "step" ? (stateDates[info.id] || info.created) : info.created;
+    const d = kind ? daysSince(since) : null;
     const closed = CFG.noRolloverStates.test(state);
-    const due = !closed && d !== null && d >= CFG.nudgeNoteDays;
-    const text = d === null ? "" : stepMode === "audit" ? `${d}d here` : `updated ${d}d ago`;
-    const key = `${showState ? state : ""}|${text}|${due}`;
+    const due = kind === "step" && !closed && d !== null && d >= CFG.nudgeNoteDays;
+    const text = d === null ? "" : kind === "step" ? shortAge(since) : `${shortAge(since)} old`;
+    const key = `${showState ? state : ""}|${kind}|${text}|${due}|${state}`;
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     const [statusEl, stepEl] = box.children;
     statusEl.textContent = showState ? state : "";
     statusEl.style.display = showState ? "" : "none";
-    stepEl.textContent = text ? `· ${text}` : "";
+    stepEl.replaceChildren(...(text ? [...(kind === "step" ? [clockIcon()] : []), mk(document, "span", text)] : []));
+    stepEl.dataset.kind = text ? kind : "";
     stepEl.classList.toggle("spm-sk-due", due);
-    stepEl.title = d === null ? "" : stepMode === "audit" ? `In ${state || "this step"} for ${d} day${d === 1 ? "" : "s"}` : `Last updated ${d} day${d === 1 ? "" : "s"} ago (when the state changed isn't readable)`;
+    stepEl.removeAttribute("title");
+    if (!text) { stepEl._spmTip = null; stepEl.removeAttribute("aria-label"); return; }
+    const opened = info.created ? `Story opened ${fmtDay(info.created)} (${ageText(info.created)} ago)` : "";
+    stepEl._spmTip = kind === "step"
+      ? { head: `${state || "In this step"} for ${d} day${d === 1 ? "" : "s"}`,
+          lines: [stateDates[info.id] ? `since ${fmtDay(since)}` : "since it was opened", opened].filter(Boolean) }
+      : { head: info.created ? `Story opened ${fmtDay(info.created)}` : "Story age", lines: [info.created ? `${ageText(info.created)} ago` : "", "Time in this step isn't readable for your account"].filter(Boolean) };
+    stepEl.setAttribute("aria-label", `${stepEl._spmTip.head}${stepEl._spmTip.lines.length ? ", " + stepEl._spmTip.lines.join(", ") : ""}`);
   };
 
   // ---- Sketch card layout ---------------------------------------------------------------
