@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.22.0**
+Current version: **3.22.1**
 
 ---
 
@@ -47,7 +47,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. On boards **without swimlanes** (such as the Agile board's sprint tracking), each column header gets its column's total. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **Sprint total** | On single-sprint boards (no swimlanes, such as the Agile board's sprint tracking): `3 stories 10 pts ▬▬ 83% of 12` beside the board's title (with Quiet / Metric rail, also "· 5 in progress with no notes"), against the sprint capacity in ⚙. Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, and says how many cards it hides. If the title can't be found, it sits on a thin line above the column headers. Not shown on boards with swimlanes, where it would add up several sprints. |
 | **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076** on the left and the **labels** as tinted chips on the right. The title, then the Enhancement in grey and, only on stories with a Project, the **Project** on its own line in **blue with a folder icon**. One muted status line: `avatar **5** pts │ ▬ 1/3 │ 💬 12 · 15d`, with the checklist as a progress bar (items on hover), work notes as a **ladder**: green with a dot when the last note is 7 days old or less, neutral up to 30 days, amber after that, and a dashed **"+ Add first note"** slot on stories in progress that have none (it opens the story form; Draft, Ready and finished stories just say "no notes"), and missing fields as red text ("No Enhancement · Product") instead of circles. **Hover the title** for a tooltip with the title and the story's **Description** (read on hover; it replaces the board's own title tooltip while the style is on). **Clicking** the checklist or the work notes opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. Like Metric rail, it also has: **#2076** (the short story number, which opens the form) before the title; the Enhancement and Project lines; the checklist as **boxes** (☑☑☐☐), each showing its item's name on hover, all filled **green** once the checklist is complete; a slim footer with a smaller **avatar and points as one pill**, the **work-note count** and the **days since the last work note** (−15d) together in a second pill of the same height (hover or focus it to read the **last work note**: author, date and text), which turns **amber** once the last work note is more than 30 days old (`staleNoteDays` in `CFG`), and **E T P** on the right; the size bar as a **meter on the card's left edge**; and ⇥ as a **corner** that's always visible while Sprint Plan Mode is on. The board's description, field rows, checklist bar, label dots, STRY number and "updated … ago" are hidden (not removed) while it's on. **Labels** become **tabs hanging from the card's top edge**, each in the label's colour with its name (from the board's own label dots, no extra request). |
-| **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. No points in the footer and no left-edge meter. |
+| **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. Missing fields show as small red letter tags (**E**, **T**, **P**) under the bar, with the names on hover, instead of text in the footer. No points in the footer and no left-edge meter. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
 
@@ -88,7 +88,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.22.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.22.1 loaded in …`.
 
 ---
 
@@ -149,7 +149,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.22.0 code; line numbers refer to `content.js`.
+Verified against the v3.22.1 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -157,12 +157,12 @@ Verified against the v3.22.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip | `story_points` (board badge edit, line 1466); `work_notes` (only the fallback notes box, line 1148) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 699) | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip | `story_points` (board badge edit, line 1467); `work_notes` (only the fallback notes box, line 1149) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 700) | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1638). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
-| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1834). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1639). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
+| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1835). If refused, the boxes still show, unnamed | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
@@ -170,7 +170,7 @@ Verified against the v3.22.0 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 151).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1514), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1488). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1515), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1489). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -178,9 +178,9 @@ Verified against the v3.22.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2588).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2605).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2514).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2531).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 69).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -232,6 +232,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.22.1 | Metric rail: missing fields as small letter tags in the points column instead of footer text |
 | 3.22.0 | Work-note ladder: green when fresh, amber when stale, "+ Add first note" on stories in progress with none; the sprint total counts them; crowded footers don't overlap |
 | 3.21.0 | Quiet / Metric rail: hovering a card's title shows its Description (read on hover) |
 | 3.20.0 | Sprint total beside the board title on single-sprint boards: stories, points and share of capacity |

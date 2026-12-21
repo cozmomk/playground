@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.22.0
+// @version      3.22.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.22.0";
+  const VERSION = "3.22.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -325,6 +325,7 @@
       li.vtb-card.spm-metric{padding-right:3.9em !important}
       li.vtb-card.spm-metric > .spm-sk-meter,li.vtb-card.spm-metric .spm-sk-foot .spm-sk-pts{display:none !important}
       li.vtb-card.spm-metric .spm-sk-top{margin-right:0 !important}
+      li.vtb-card.spm-metric.spm-rail-on .spm-sk-misstext{display:none !important}
       li.vtb-card.spm-metric > .spm-roll{z-index:3 !important}
       .spm-rail .spm-rail-pts > span{display:flex;flex-direction:column;align-items:center;gap:.15em}
       .spm-rail .spm-rail-pts .spm-n{font-size:1.45em;font-weight:700;line-height:1}
@@ -1883,7 +1884,7 @@
   const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
-    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric");
+    card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
     restoreTitleTooltip(card);
   };
@@ -2177,6 +2178,7 @@
     // Metric rail: the points in their own column on the right, large, with the sprint-share bar
     // under them. Double-click the number to edit, as with the points pill.
     let rail = card.querySelector(":scope > .spm-rail");
+    card.classList.toggle("spm-rail-on", !!(settings().metricCards && settings().points));
     if (!settings().metricCards || !settings().points) rail?.remove();
     else {
       if (!rail || rail.dataset.num !== num || rail.dataset.inst !== INSTANCE) {
@@ -2195,7 +2197,10 @@
           "background:color-mix(in srgb, currentColor 14%, transparent)");
         bar.className = "spm-rail-bar";
         bar.append(mk(document, "span", "", "position:absolute;left:0;top:0;bottom:0"));
-        rail.append(rp, bar);
+        // Missing fields as small letter tags under the bar (E, T, P), the names on hover
+        const rmiss = mk(document, "span", "", "display:flex;gap:.18em;justify-content:center;min-height:0");
+        rmiss.className = "spm-rail-miss";
+        rail.append(rp, bar, rmiss);
         card.appendChild(rail);
       }
       const rp = rail.querySelector(".spm-rail-pts");
@@ -2207,6 +2212,18 @@
         bar.firstChild.style.width = `${Math.min(100, Math.max(share, 3))}%`;
         bar.firstChild.style.background = c === "currentColor" ? "color-mix(in srgb, currentColor 55%, transparent)" : c;
         rail.dataset.share = share.toFixed(1);
+      }
+      const rmiss = rail.querySelector(".spm-rail-miss");
+      if (rmiss) {
+        const list = missingList(num, info), key = list.map((m) => m.field).join(",");
+        if (rmiss.dataset.key !== key) {
+          rmiss.dataset.key = key;
+          rmiss.replaceChildren(...list.map((m) => Object.assign(mk(document, "span", m.icon,
+            `display:inline-flex;align-items:center;justify-content:center;min-width:1.25em;height:1.25em;padding:0 .2em;border-radius:.25em;` +
+            `background:${C.red};color:#fff;font:700 .62em ${FONT};letter-spacing:.02em;cursor:help`), { title: `Missing ${m.label}` })));
+          rmiss.title = list.length ? `Missing ${list.map((m) => m.label).join(", ")}` : "";
+          rmiss.style.display = list.length ? "flex" : "none";
+        }
       }
     }
   };
