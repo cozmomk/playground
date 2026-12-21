@@ -19,7 +19,7 @@ const SPRINTS = {
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
-const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout" } };
+const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout", phase: "Executing", manager: "Dana Ortiz", work_start: "2026-03-02 08:00:00", created: "2026-01-15 10:00:00" } };
 
 function seedDb() {
   return {
@@ -185,7 +185,7 @@ function attach(page, db, log) {
     sys_id: allField(`${n}_id`), number: allField(n), story_points: allField(r.pts),
     state: allField(r.state, (STATES.find(([v]) => v === r.state) || [])[1]),
     theme: allField(r.theme, THEMES[r.theme]), product: allField(r.product, PRODUCTS[r.product]), project: allField(r.project, (PROJECTS[r.project] || {}).number),
-    "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""),
+    "project.short_description": allField((PROJECTS[r.project] || {}).short_description || ""), "project.sys_class_name": allField(r.project ? "pm_project" : ""),
     enhancement: allField(r.enhancement, (ENHANCEMENTS[r.enhancement] || {}).number),
     "enhancement.short_description": allField((ENHANCEMENTS[r.enhancement] || {}).short_description || ""),
     sprint: allField(r.sprint || "", (SPRINTS[r.sprint] || {}).short_description || ""),
@@ -223,7 +223,7 @@ function attach(page, db, log) {
       const ids = u.searchParams.get("sysparm_query").replace("sys_idIN", "").split(",");
       log.noteTexts.push(ids.join(","));
       return json(ids.map((id) => { const r = db[id.replace("_id", "")]; if (!r) return null;
-        const j = r.journal, who = r.assignee === "U2" ? "Ann Lee" : "Kim Kay";
+        const j = r.journal, who = (j && j.by) || (r.assignee === "U2" ? "Ann Lee" : "Kim Kay");
         return { sys_id: id, work_notes: j ? `${ago(j.daysAgo)} - ${who} (Work notes (Internal Only))\n${j.text || "Met with stakeholders, got sign-off"}\n\n${ago(j.daysAgo + 3)} - ${who} (Work notes (Internal Only))\nAn older note\n\n` : "" }; }).filter(Boolean));
     }
     if (p === "/api/now/table/sys_audit") {   // state changes (days in this step); refused when db.auditDenied
@@ -244,8 +244,17 @@ function attach(page, db, log) {
         const body = JSON.parse(req.postData() || "{}");
         log.patches.push({ n, body });
         if (body.story_points !== undefined) db[n].pts = body.story_points;
-        if (body.work_notes) (db[n].notes = db[n].notes || []).push(body.work_notes);
+        if (body.work_notes) {
+          (db[n].notes = db[n].notes || []).push(body.work_notes);
+          db[n].journal = { count: ((db[n].journal || {}).count || 0) + 1, daysAgo: 0, text: body.work_notes, by: "Kim Kay" };
+        }
         return json({});
+      }
+      if (/^project\./.test(u.searchParams.get("sysparm_fields") || "")) {   // the Project folder's hover, through the story's Project field
+        log.projects = (log.projects || []).concat(n);
+        const pr = PROJECTS[db[n].project] || {};
+        return json({ "project.phase": allField(pr.phase ? "3" : "", pr.phase), "project.project_manager": allField(pr.manager ? "U9" : "", pr.manager),
+          "project.work_start": allField(pr.work_start || ""), "project.start_date": allField(""), "project.sys_created_on": allField(pr.created || "") });
       }
       if ((u.searchParams.get("sysparm_fields") || "") === "description") {   // the title tooltip's Description
         log.descriptions.push(n);

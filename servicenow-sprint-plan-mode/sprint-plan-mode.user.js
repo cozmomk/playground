@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.30.0
+// @version      3.31.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.30.0";
+  const VERSION = "3.31.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -341,14 +341,28 @@
       li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
       .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:.9em}
       .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
-      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;opacity:.7;white-space:nowrap}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
+      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb, currentColor 62%, transparent)}
+      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;color:color-mix(in srgb, currentColor 50%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
       .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:.88em;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
         background:color-mix(in srgb, currentColor 9%, transparent);opacity:.85;font-variant-numeric:tabular-nums}
-      .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:${C.original};visibility:hidden}
-      .spm-sk-noterow:hover .spm-sk-noteicon,.spm-sk-noterow:focus-visible .spm-sk-noteicon,.spm-sk-noterow.spm-sk-due .spm-sk-noteicon{visibility:visible}
-      .spm-sk-noterow.spm-sk-due{background:#fffaf0;color:#6b4700}.spm-sk-noterow.spm-sk-due .spm-sk-chip{background:#fbe7b5;color:#7a4f00;opacity:1}
-      .spm-sk-noterow.spm-sk-due .spm-sk-noteicon{color:#a15c00}.spm-sk-noterow.spm-sk-empty{color:color-mix(in srgb, currentColor 60%, transparent)}
+      .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:color-mix(in srgb, currentColor 45%, transparent);visibility:hidden;
+        border-radius:.25em;padding:1px;margin:-1px;cursor:pointer;outline:none}
+      .spm-sk-noterow:hover .spm-sk-noteicon,.spm-sk-noterow:focus-within .spm-sk-noteicon,.spm-sk-noterow.spm-sk-due .spm-sk-noteicon,
+        .spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{visibility:visible}
+      .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
+      .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:#fbe7b5;color:#7a4f00;opacity:1}
+      .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
+      .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:.9em}
+      .spm-sk-composer textarea{width:100%;min-height:3.4em;resize:vertical;font:inherit;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
+        border-radius:.3em;padding:.3em .4em;line-height:1.35;outline:none}
+      .spm-sk-composer textarea:focus{border-color:${C.original};box-shadow:0 0 0 2px color-mix(in srgb, ${C.original} 20%, transparent)}
+      .spm-sk-compbar{display:flex;align-items:center;gap:.4em}
+      .spm-sk-compmsg{flex:1;min-width:0;font-size:.9em;color:color-mix(in srgb, currentColor 55%, transparent);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .spm-sk-compmsg.spm-sk-comperr{color:#b3261e;white-space:normal}
+      .spm-sk-compbtn{font:inherit;font-size:.92em;line-height:1.5;padding:0 .7em;border-radius:.3em;cursor:pointer;border:1px solid color-mix(in srgb, currentColor 25%, transparent);background:transparent;color:inherit}
+      .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
+      .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
+      .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       .spm-sk-step{white-space:nowrap}.spm-sk-step.spm-sk-due{color:#a15c00;font-weight:600}
       .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
         background:color-mix(in srgb, ${C.original} 12%, transparent);color:${C.original};white-space:nowrap}
@@ -357,10 +371,10 @@
       li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
-      li.vtb-card.spm-quiet .spm-proj-sub{display:block !important;color:${C.original} !important;font-weight:600 !important}
-      li.vtb-card.spm-quiet .spm-proj-sub::before{content:"";display:inline-block;vertical-align:-.08em;margin-right:.35em;width:.95em;height:.8em;background:currentColor;
-        -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 13'%3E%3Cpath d='M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat;
-        mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 13'%3E%3Cpath d='M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat}
+      li.vtb-card.spm-quiet .spm-proj-sub{display:none !important}
+      li.vtb-card.spm-quiet .vtb-card-header-wrapper > .sn-card-component_headline{flex:0 1 auto}
+      .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:${C.original};opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
+      .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
         border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
@@ -1654,7 +1668,7 @@
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,sys_created_on,sys_updated_on,${extra},enhancement.short_description,project,project.short_description,project.sys_class_name` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           // A field that comes back on no row at all was renamed, removed, or isn't readable for this
@@ -1674,7 +1688,7 @@
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
               empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
-              project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
+              project: d("project"), projectId: v("project"), projectTable: v("project.sys_class_name"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
               sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to"),
               created: parseUtc(v("sys_created_on")), updated: parseUtc(v("sys_updated_on")) };
           }
@@ -2208,14 +2222,80 @@
     }
     return svg;
   };
+  // Writing a work note on the card itself (Quiet): the speech bubble opens a box under the note
+  // line. Only Save writes, to the story's Work notes field (the same field the form saves, as
+  // you); Cancel or Esc closes it and writes nothing.
+  const openComposer = (box, num) => {
+    let comp = box.querySelector(".spm-sk-composer");
+    if (comp) { comp.querySelector("textarea").focus(); return; }
+    hideNoteTip();
+    comp = mk(document, "div");
+    comp.className = "spm-sk-composer";
+    stopCardEvents(comp);
+    for (const ev of ["keydown", "keyup", "keypress"]) comp.addEventListener(ev, (e) => e.stopPropagation());   // not the board's shortcuts
+    const ta = mk(document, "textarea");
+    ta.rows = 2;
+    ta.placeholder = "Add a work note…";
+    ta.setAttribute("aria-label", `Work note for ${num}`);
+    const bar = mk(document, "div"); bar.className = "spm-sk-compbar";
+    const msg = mk(document, "span", "Saves to Work notes"); msg.className = "spm-sk-compmsg";
+    const cancel = mk(document, "button", "Cancel"); cancel.type = "button"; cancel.className = "spm-sk-compbtn";
+    const save = mk(document, "button", "Save"); save.type = "button"; save.className = "spm-sk-compbtn spm-sk-compsave";
+    bar.append(msg, cancel, save);
+    comp.append(ta, bar);
+    box.append(comp);
+    box.classList.add("spm-sk-writing");
+    const close = () => { comp.remove(); box.classList.remove("spm-sk-writing"); };
+    const busy = (on) => { save.disabled = cancel.disabled = on; ta.readOnly = on; };
+    const submit = async () => {
+      const text = ta.value.trim();
+      if (save.disabled) return;
+      if (!text) { ta.focus(); return; }
+      const info = cardInfo[num];
+      if (!info || !info.id) { msg.textContent = "Not saved: the story isn't known yet. Try again in a moment."; msg.classList.add("spm-sk-comperr"); return; }
+      busy(true);
+      msg.classList.remove("spm-sk-comperr");
+      msg.textContent = "Saving…";
+      try { await apiPatch(info.id, { [CFG.notesField]: text }); } catch (err) {
+        busy(false);
+        msg.textContent = `Not saved (${err.message}). Your text is still here; try again.`;
+        msg.classList.add("spm-sk-comperr");
+        ta.focus();
+        return;
+      }
+      const ni = noteInfo[info.id] || { count: 0, last: 0 };
+      noteInfo[info.id] = { count: ni.count + 1, last: Date.now() };
+      // Shown at once; re-read on the next pass for the name and text as the story has them
+      noteTexts[info.id] = { text, by: "You", at: 0 };
+      logEvent(`${num} work note added from the card (${text.length} characters)`);
+      close();
+      const row = box.querySelector(".spm-sk-noterow");
+      if (row) row.dataset.key = "";
+    };
+    save.addEventListener("click", (e) => { e.preventDefault(); submit(); });
+    cancel.addEventListener("click", (e) => { e.preventDefault(); close(); });
+    ta.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); close(); }
+      else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
+    });
+    ta.focus();
+  };
   const noteRow = (card, leaf, num, info, meta) => {
     const ni = noteInfo[info.id];
-    let row = card.querySelector(".spm-sk-noterow");
-    if (!ni || !meta) { row?.remove(); return; }
+    let box = card.querySelector(".spm-sk-notebox");
+    card.querySelectorAll(".spm-sk-noterow").forEach((r) => { if (r.parentElement !== box) r.remove(); });
+    if (!ni || !meta) { box?.remove(); return; }
+    if (!box) {
+      box = mk(document, "div");
+      box.className = "spm-ui spm-sk-notebox";
+      stopCardEvents(box);
+    }
+    if (box.nextElementSibling !== meta) meta.before(box);
+    let row = box.querySelector(".spm-sk-noterow");
     if (!row || row.dataset.inst !== INSTANCE) {
       row?.remove();
       row = mk(document, "div");
-      row.className = "spm-ui spm-sk-noterow";
+      row.className = "spm-sk-noterow";
       row.dataset.inst = INSTANCE;
       row.tabIndex = 0;
       row.setAttribute("role", "button");
@@ -2223,15 +2303,23 @@
       const text = mk(document, "span"); text.className = "spm-sk-notetext";
       const who = mk(document, "span"); who.className = "spm-sk-notewho";   // kept whole; the quote shortens instead
       const icon = mk(document, "span"); icon.className = "spm-sk-noteicon"; icon.append(speechPlusIcon());
+      icon.tabIndex = 0;
+      icon.setAttribute("role", "button");
+      icon.setAttribute("aria-label", `Write a work note on ${num}`);
       row.append(chip, text, who, icon);
       stopCardEvents(row);
       const open = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
       row.addEventListener("click", open);
-      row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
+      row.addEventListener("keydown", (e) => { if (e.target === row && (e.key === "Enter" || e.key === " ")) open(e); });
       row.addEventListener("mouseenter", () => { if (noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
       row.addEventListener("mouseleave", () => hideNoteTip(row));
+      const write = (e) => { e.preventDefault(); e.stopPropagation(); openComposer(box, num); };
+      icon.addEventListener("click", write);
+      icon.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") write(e); });
+      icon.addEventListener("mouseenter", () => showListTip(icon, "Write a work note", ["Right here on the card"]));
+      icon.addEventListener("mouseleave", () => { hideNoteTip(icon); if (row.matches(":hover") && noteInfo[info.id] && noteInfo[info.id].count) showNoteTip(row, num); });
+      box.prepend(row);
     }
-    if (row.nextElementSibling !== meta) meta.before(row);
     const days = daysSince(ni.last), t = noteTexts[info.id];
     const expected = !CFG.notesNotExpected.test(info.stateLabel || "");
     const empty = !ni.count;
@@ -2248,10 +2336,96 @@
       const whoEl = row.querySelector(".spm-sk-notewho");
       whoEl.textContent = !empty && t && t.by ? `· ${t.by}` : "";
       row.classList.toggle("spm-sk-due", due);
-      row.classList.toggle("spm-sk-empty", empty && !due);
+      row.classList.toggle("spm-sk-empty", empty);
       const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
-      row.setAttribute("aria-label", `${label}${due ? ", an update is due" : ""}. Open the story to add a work note`);
+      row.setAttribute("aria-label", `${label}${due ? ", an update is due" : ""}. Opens the story`);
       if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
+    }
+  };
+  // Quiet: the story's Project as a small folder after the title; its name shows on hover
+  const FOLDER_PATH = "M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z";
+  // Its hover: name, number and phase, the project manager, and how long ago it started. Read on
+  // the first hover, through the story's own Project field (no project table assumed), and kept
+  // until the page reloads.
+  const projInfo = {};   // project sys_id -> { phase, manager, start, startLabel } | { error }
+  const ageText = (ms) => {
+    const days = Math.max(0, Math.floor((Date.now() - ms) / 864e5));
+    if (days < 60) return days === 1 ? "1 day" : `${days} days`;
+    const months = Math.round(days / 30.44);
+    if (months < 24) return `${months} months`;
+    const years = Math.round(days / 365.25 * 10) / 10;
+    return `${years} years`;
+  };
+  const showProjectTip = (anchor, num) => {
+    const info = cardInfo[num] || {};
+    const name = (info.projectText || "").trim(), pid = info.projectId;
+    const tip = openTip(anchor);
+    const fill = (p) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const lines = [];
+      const idLine = [info.project && info.project !== name ? info.project : "", p && p.phase ? `Phase: ${p.phase}` : ""].filter(Boolean).join(" · ");
+      if (idLine) lines.push(mk(document, "div", idLine));
+      if (p && p.manager) lines.push(mk(document, "div", `Project manager: ${p.manager}`));
+      if (p && p.start) {
+        const when = new Date(p.start).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+        lines.push(mk(document, "div", `${p.startLabel} ${when} (${ageText(p.start)} ago)`));
+      }
+      if (!p) lines.push(mk(document, "div", "Loading…", "color:" + C.muted));
+      else if (p.error) lines.push(mk(document, "div", `Couldn't read the project's details (${p.error}).`, "color:" + C.muted));
+      tip.replaceChildren(mk(document, "div", name || "Project", "font-weight:600"), ...lines,
+        mk(document, "div", "Project · click to open", "margin-top:4px;color:" + C.muted));
+      placeTip(anchor);
+    };
+    if (!pid || !/^\w+$/.test(pid) || !info.id || !/^\w+$/.test(info.id)) { fill({}); return; }
+    if (projInfo[pid]) { fill(projInfo[pid]); return; }
+    fill(null);
+    const F = ["project.phase", "project.project_manager", "project.work_start", "project.start_date", "project.sys_created_on"];
+    api(`/api/now/table/${CFG.table}/${info.id}?sysparm_fields=${F.join(",")}&sysparm_display_value=all&sysparm_exclude_reference_link=true`)
+      .then((r) => {
+        const v = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].value : r && r[f]) || "";
+        const dv = (f) => (r && r[f] && typeof r[f] === "object" ? r[f].display_value : r && r[f]) || "";
+        const started = parseUtc(v("project.work_start")), planned = parseUtc(v("project.start_date")), created = parseUtc(v("project.sys_created_on"));
+        const start = started || planned || created;
+        projInfo[pid] = { phase: dv("project.phase"), manager: dv("project.project_manager"), start,
+          startLabel: started ? "Started" : planned ? "Start date" : "Created" };
+        fill(projInfo[pid]);
+      })
+      .catch((err) => { projInfo[pid] = { error: err.message }; fill(projInfo[pid]); });
+  };
+  // Opens the project's form in a new tab (the board stays as it is)
+  const openProject = (num) => {
+    const info = cardInfo[num] || {};
+    if (!info.projectId || !/^\w+$/.test(info.projectId)) return;
+    const table = /^\w+$/.test(info.projectTable || "") ? info.projectTable : "pm_project";
+    W.open(`/nav_to.do?uri=${encodeURIComponent(`${table}.do?sys_id=${info.projectId}`)}`, "_blank", "noopener");
+  };
+  const projIcon = (card, head, headline, info, quiet, num) => {
+    const all = card.querySelectorAll(".spm-sk-projicon");
+    for (let k = 1; k < all.length; k++) all[k].remove();
+    let el = all[0] || null;
+    const proj = quiet && head && headline && settings().projectOnCards ? (info.projectText || "").trim() : "";
+    if (!proj) { el?.remove(); return; }
+    if (!el || el.dataset.inst !== INSTANCE) {
+      el?.remove();
+      el = mk(document, "span");
+      el.className = "spm-ui spm-sk-projicon";
+      el.dataset.inst = INSTANCE;
+      el.setAttribute("role", "link");
+      const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("width", "13"); svg.setAttribute("height", "11"); svg.setAttribute("viewBox", "0 0 16 13"); svg.setAttribute("aria-hidden", "true");
+      const path = document.createElementNS(NS, "path"); path.setAttribute("d", FOLDER_PATH); path.setAttribute("fill", "currentColor");
+      svg.append(path);
+      el.append(svg);
+      hoverTip(el, () => showProjectTip(el, num));
+      stopCardEvents(el);
+      const go = (e) => { e.preventDefault(); hideNoteTip(); openProject(num); };
+      el.addEventListener("click", go);
+      el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") go(e); });
+    }
+    if (el.parentElement !== head || el.previousElementSibling !== headline) headline.after(el);
+    const number = info.project && info.project !== proj ? info.project : "";
+    if (el.dataset.name !== proj || (el.dataset.number || "") !== number) {
+      el.dataset.name = proj; el.dataset.number = number; el.setAttribute("aria-label", `Project: ${proj}`);
     }
   };
   // The column a card sits in (by position) and its header's name, without the count
@@ -2300,7 +2474,7 @@
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-noterow";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top, .spm-rail, .spm-sk-notebox, .spm-sk-noterow, .spm-sk-projicon";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
     card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric", "spm-rail-on");
@@ -2333,6 +2507,7 @@
     for (let k = 1; k < tops.length; k++) tops[k].remove();
     let top = tops[0] || null;
     if (quiet && headline) titleTooltip(card, headline, num);
+    projIcon(card, head, headline, info, quiet, num);
     if (!quiet || !head) top?.remove();
     else {
       if (!top) {
@@ -2578,7 +2753,7 @@
     // Quiet / Metric rail: the latest work note as its own line (also the way to add one), and the
     // time in the current step on the top line, with the state when the column doesn't show it
     if (quiet) { noteRow(card, leaf, num, info, meta); stepAge(card, num, info); }
-    else { card.querySelector(".spm-sk-noterow")?.remove(); card.querySelector(".spm-sk-stepbox")?.remove(); }
+    else { card.querySelectorAll(".spm-sk-notebox, .spm-sk-noterow").forEach((n) => n.remove()); card.querySelector(".spm-sk-stepbox")?.remove(); }
 
     // Size meter on the left edge: the story's share of the sprint capacity
     let meter = card.querySelector(":scope > .spm-sk-meter");

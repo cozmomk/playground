@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.30.0**
+Current version: **3.31.0**
 
 ---
 
@@ -48,7 +48,7 @@ The script does the repetitive parts and highlights what you still need to check
 | **Point totals** | **Σ** pills after each column header's count (all swimlanes), after each swimlane header's count (all columns), and at the top of each column within a swimlane. On boards **without swimlanes** (such as the Agile board's sprint tracking), each column header gets its column's total. Only **visible** cards count: cards or swimlanes hidden by a board filter are left out. |
 | **Sprint total** | On single-sprint boards (no swimlanes, such as the Agile board's sprint tracking): `3 stories 10 pts ▬▬ 83% of 12` beside the board's title (with Quiet / Metric rail, also "· 5 in progress with no notes"). It's measured against the **team's pooled capacity**: the sprint record's capacity field (`capacity`, `velocity`… or `CFG.sprintCapacityField`), or, if it has none, an estimate of the ⚙ capacity × the people with stories on the board. When **one person** is selected in the board's people filter, it uses that person's capacity (⚙) instead; with several selected, their capacities added. Cards are always measured against one person's capacity (⚙). Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, and says how many cards it hides. If the title can't be found, it sits on a thin line above the column headers. Not shown on boards with swimlanes, where it would add up several sprints. |
 | **Capacity rings** | On single-sprint boards: a ring around each person's avatar in the board's people filter, filled with the points of their stories against their capacity (⚙): **done** green (Complete, Closed), **doing** blue, **to do** grey (Draft, Ready); past 100% the overflow wraps round in red and the chip shows the percentage. Hover for the breakdown. Counts every card on the board, so the rings stay put as you filter. Matched to stories by the person's name. |
-| **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076**, **how long the story has been in its current step** ("3d here", amber after 14 days; from the audit history, or "updated 3d ago" if that can't be read), its **state only when the column doesn't already show it**, and the **labels** as tinted chips on the right. The title, the Enhancement in grey and, on stories with a Project, the **Project** in blue with a folder icon. The **latest work note as its own line**: `2d "Met with stakeholders, got sign-off" · Kim Kay`, with the age in a small chip; the whole line is the way to add a note: hover shows a speech-bubble icon, click opens the story form at Work notes; hovering shows the full note with who wrote it, the date and the number of notes. After 14 days without a note on a story in progress the line turns soft amber and the icon stays visible; a story with no notes reads "No work notes yet". Then the footer: avatar, **points**, the checklist as a progress bar (items on hover), and missing fields as red text. Clicking the checklist opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. |
+| **Card style: Quiet** *(⚙ Card style; Board default is the default)* | A **top line** with the short **#2076**, **how long the story has been in its current step** ("3d here", amber after 14 days; from the audit history, or "updated 3d ago" if that can't be read), its **state only when the column doesn't already show it**, and the **labels** as tinted chips on the right. The title, with a small **blue folder** after it on stories with a Project: hover shows the Project's name, number and phase, its project manager and how long ago it started; click opens the project in a new tab, and the Enhancement in grey. The **latest work note as its own line**: `2d "Met with stakeholders, got sign-off" · Kim Kay`, in lighter text, with the age in a small chip. Hover shows a speech-bubble icon: **click it to write a work note right on the card** (Save or Ctrl+Enter saves it to the story's Work notes, as you; Cancel or Esc writes nothing). Clicking the rest of the line opens the story; hovering it shows the full note with who wrote it, the date and the number of notes. After 14 days without a note on a story in progress only the **age chip** turns amber and the icon stays visible; a story with no notes reads "No work notes yet". Then the footer: avatar, **points**, the checklist as a progress bar (items on hover), and missing fields as red text. Clicking the checklist opens the card the board's own way; hovering shows one tooltip at a time. A lighter ⇥ corner. |
 | **Card style: Metric rail** | Everything in Quiet, but the **points get their own column on the right**: a large number over "PTS", with the sprint-share bar under it. Double-click the number to edit it. Missing fields show as small red letter tags (**E**, **T**, **P**) under the bar, with the names on hover, instead of text in the footer. **Column totals** become matching boxes at the right of each column header, lined up with the cards' points column (the board's ⋮ menu moves to their left). No points in the footer and no left-edge meter. |
 
 Everything added to the board uses the board's own colours and font, and is sized relative to the board's text, so it follows your theme and any ServiceNow font changes.
@@ -90,7 +90,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.30.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.31.0 loaded in …`.
 
 ---
 
@@ -118,7 +118,7 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | | Points | on |
 | | Story size bar | on |
 | | Enhancement line | on |
-| | Project line | on |
+| | Project (a folder after the title in Quiet) | on |
 | | ⇥ Copy to next sprint (while Sprint Plan Mode is on) | on |
 | | Wrap long titles (the whole title, on as many lines as it needs) | off |
 | | Wrap the note (the latest work note on up to three lines; Quiet and Metric rail) | off |
@@ -149,7 +149,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 | `sprintTotalAnchor` | `""` | CSS selector of the board title for the sprint total; empty finds a heading that mentions "Sprint" above the columns |
 | `sprintCapacityField` | `""` | `rm_sprint` field with the team's capacity in points; empty finds one named like capacity or velocity |
 | `freshNoteDays` / `staleNoteDays` | `7` / `30` | Work-note age that shows green / amber |
-| `nudgeNoteDays` | `14` | Quiet / Metric rail: the note line and the days in this step turn soft amber after this many days |
+| `nudgeNoteDays` | `14` | Quiet / Metric rail: the note's age chip and the days in this step turn amber after this many days |
 | `notesNotExpected` | `/draft\|ready\|complete\|closed\|cancel/i` | States where no work notes yet is fine: no "+ Add first note" slot |
 | `doneStates` / `toDoStates` / `skipStates` | `/complete\|closed\|done/i` / `/^(draft\|ready)$/i` / `/cancel/i` | Capacity rings: what counts as done, to do, and not at all (everything else open is doing) |
 | `boardCards` / `boardTotals` / `sideBySide` | `true` | Master switches |
@@ -158,7 +158,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.30.0 code; line numbers refer to `content.js`.
+Verified against the v3.31.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -166,12 +166,12 @@ Verified against the v3.30.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip | `story_points` (board badge edit, line 1722); `work_notes` (only the fallback notes box, line 1386) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 937); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project, sprint, assignee, and the created and updated dates, for the cards and stories on screen. **Quiet / Metric rail:** each card's `work_notes` display value, to show its latest note (re-read only when a newer note appears). **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip; and, through the story's Project field, that project's phase, project manager and start dates (`project.phase`, `project.project_manager`, `project.work_start`, `project.start_date`, `project.sys_created_on`), for the folder's tooltip, read once per project. The card query also asks for `project.sys_class_name`, to link to the project | `story_points` (board badge edit, line 1736); `work_notes` (the fallback notes box, line 1400; and, **Quiet / Metric rail**, a note you write on a card and Save, line 2242) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 951); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1903). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
-| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 2100). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1917). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
+| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 2114). If refused, the boxes still show, unnamed | — |
 | `sys_audit` (**only with Card style Quiet or Metric rail**) | For the stories on the board: when their **state** last changed (`documentkey`, `sys_created_on`; state changes only), for "days in this step". If it can't be read, the stories' updated date is used instead and ⚙ notes it | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
@@ -180,7 +180,7 @@ Verified against the v3.30.0 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 181).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1770), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1744). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1784), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1758). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -188,9 +188,9 @@ Verified against the v3.30.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3232).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 3407).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3158).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 3333).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 74).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -224,7 +224,7 @@ Verified against the v3.30.0 code; line numbers refer to `content.js`.
   cd tests && npm install && npx playwright install chromium && npm test
   ```
 
-  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project line, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, and the work-note ladder. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
+  The tests cover: no copy without a click, the side-by-side rollover, reopening a half-finished rollover, deleting a copy, board cards (badges, icons, subheaders, ⇥ on hover), the warnings when the board's layout changes, the `ng-click` check, the settings sections, the sketch card layout, its checklist boxes, its label tabs, the last-work-note tooltip (including the fallback to the story's Work notes), clicks and single tooltips in the footer, the quiet style (top line, Project folder, no duplicates over time), the metric rail, the Card style setting (including carrying over older settings), column totals on boards without swimlanes, the sprint total, the title tooltip with the Description, the work-note ladder, the quiet note line, wrapping, and writing a note on the card. `npm test -- 05` runs only matching files. `SPM_SCRIPT=path/to/old.js npm test` runs the suite against another build. Run against v2.1, it catches the copy loop that version had.
 - **AI assistance:** this code was written with an AI coding assistant (Claude Code), and each pull request is marked "Generated with Claude Code". See the AI section of [IT-REVIEW.md](IT-REVIEW.md).
 
 ---
@@ -255,6 +255,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.31.0 | Quiet, quieter: lighter note text, only the age chip turns amber; the Project as a blue folder after the title (hover: name, number, phase, project manager, age; click opens it); write a work note on the card from the speech bubble |
 | 3.30.0 | Settings to wrap long titles and the note; a compact note tooltip; notes whose header has a bracket inside ("(Work notes (Internal Only))") now show the note, not the header |
 | 3.29.0 | Quiet: the latest work note as its own line (age chip, quote, author; the line opens the form to add one, soft amber after 14 days), days in the current step on the top line, the state shown only when the column doesn't show it |
 | 3.28.0 | Settings redesigned: three tabs (Cards, Totals, Rollover), one line per option with switches and ⓘ tooltips, card style picker, required fields as chips, capacity with the team figure, problems as one banner |
