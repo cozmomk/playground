@@ -39,7 +39,7 @@ const look = (b) => b.evaluate(() => {
 });
 
 module.exports = async (check) => {
-  const h = await start({ settings: { sketchCards: true, compactFooter: true } });
+  const h = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-sk-notes") && document.querySelector(".spm-sk-notes").offsetParent !== null), 8000, "work-note count");
@@ -88,11 +88,11 @@ module.exports = async (check) => {
   } finally { await h.close(); }
 
   // Off again: everything goes, the board's own card comes back
-  const h2 = await start({ settings: { sketchCards: true } });
+  const h2 = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     const b = h2.board();
     await h2.until(() => b.evaluate(() => !!document.querySelector(".spm-sk-foot")), 8000, "sketch");
-    await h2.page.evaluate(() => localStorage.setItem("sn_spm_settings", JSON.stringify({ sketchCards: false })));
+    await h2.page.evaluate(() => localStorage.setItem("sn_spm_settings", JSON.stringify({ sketchCards: false, quietCards: false })));
     await h2.wait(1200);
     const off = await b.evaluate(() => ({ left: document.querySelectorAll(".spm-sketch, .spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter").length,
       desc: document.querySelector("#STRY0000001_id .sn-card-component_summary").offsetParent !== null,
@@ -101,7 +101,7 @@ module.exports = async (check) => {
   } finally { await h2.close(); }
 
   // Aggregate API refused: the Table API is used instead (dates only)
-  const h3 = await start({ settings: { sketchCards: true } });
+  const h3 = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     h3.db.statsDenied = true;
     const b = h3.board();

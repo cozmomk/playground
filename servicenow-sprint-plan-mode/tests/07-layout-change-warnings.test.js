@@ -4,7 +4,7 @@
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
-  const h = await start({ settings: { compactFooter: true } });
+  const h = await start({ settings: { sketchCards: true } });
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-card-tools")), 8000, "badges");
