@@ -9,6 +9,8 @@ const { HOST, seedDb, attach } = require("./mock");
 // catches an old bug); by default it tests this folder's content.js
 const SCRIPT = process.env.SPM_SCRIPT || path.join(__dirname, "..", "..", "content.js");
 
+// settings: what's saved in the browser. Left out: an empty saved object (someone who has the
+// script but never changed a setting). null: nothing saved at all (the script's first load).
 async function start({ settings, seed } = {}) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
@@ -16,6 +18,8 @@ async function start({ settings, seed } = {}) {
   await context.addInitScript({ content: script });
   if (settings) {
     await context.addInitScript({ content: `try { localStorage.setItem("sn_spm_settings", ${JSON.stringify(JSON.stringify(settings))}); } catch {}` });
+  } else if (settings === undefined) {   // saved but empty, once: what the test changes survives a reload
+    await context.addInitScript({ content: `try { if (localStorage.getItem("sn_spm_settings") === null) localStorage.setItem("sn_spm_settings", "{}"); } catch {}` });
   }
   const page = await context.newPage();
   const db = seed || seedDb();

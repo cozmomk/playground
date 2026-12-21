@@ -2,6 +2,7 @@
 // sprint-share bar), lined up with the cards' points column below; the board's ⋮ menu moves to
 // its left. Other styles keep the pill; switching back restores the header.
 const { start } = require("./lib/harness");
+const { seedDb } = require("./lib/mock");
 
 const measure = (b) => b.evaluate(() => [...document.querySelectorAll("li.v-lane-header-item")].map((li) => {
   const h = li.querySelector("header"), box = h.querySelector(".spm-total-colbox"), menu = [...h.children].find((c) => c.style.marginLeft === "auto");
@@ -44,4 +45,20 @@ module.exports = async (check) => {
     check("Quiet style: swimlane totals back to round pills ('5 pts', 'Σ 10 pts')", /^\d+(\.\d)? pts?$/.test(qs.cell || "") && /^Σ /.test(qs.lane || "") && qs.radius !== "3px", qs);
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
+
+  // A card hidden by a filter first in its column measured 0 wide and pushed the column's total a
+  // whole column to the left (seen on a live board). The total lines up with the shown cards.
+  const base = seedDb(), seed = { STRY0000004: base.STRY0000004 };
+  for (const [k, v] of Object.entries(base)) if (k !== "STRY0000004") seed[k] = v;
+  const h2 = await start({ seed, settings: { cardStyle: "metric" } });
+  try {
+    const b = h2.board();
+    await h2.until(() => b.evaluate(() => !!document.querySelector("li.vtb-lane .spm-total-cell > span .spm-n") && !!document.querySelector(".spm-rail")), 8000, "totals");
+    await h2.wait(800);
+    const a = await b.evaluate(() => { const cell = document.querySelector("li.vtb-lane"), first = cell.querySelector("li.vtb-card");
+      const box = cell.querySelector(".spm-total-cell > span").getBoundingClientRect(), rail = document.getElementById("STRY0000001_id").querySelector(":scope > .spm-rail").getBoundingClientRect();
+      return { firstHidden: getComputedStyle(first).display === "none" || first.classList.contains("ng-hide"), dRight: Math.round(box.right - rail.right), dWidth: Math.round(box.width - rail.width),
+        n: cell.querySelector(".spm-total-cell .spm-n").textContent }; });
+    check("a filtered-out card first in the column doesn't move the total: it stays over the shown cards' points", a.firstHidden && Math.abs(a.dRight) <= 1 && Math.abs(a.dWidth) <= 1 && a.n === "5", a);
+  } finally { await h2.close(); }
 };

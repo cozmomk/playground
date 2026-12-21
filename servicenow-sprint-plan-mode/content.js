@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.39.0";
+  const VERSION = "3.40.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -230,8 +230,11 @@
   let settingsCache = null, settingsAt = 0;
   const settings = () => {
     if (!settingsCache || Date.now() - settingsAt > 400) {
-      let saved = {};
-      try { saved = JSON.parse(localStorage.getItem(KEY_SETTINGS)) || {}; } catch {}
+      let saved = {}, stored = null;
+      try { stored = localStorage.getItem(KEY_SETTINGS); saved = JSON.parse(stored) || {}; } catch {}
+      // First load (nothing saved yet): Metric rail. Anyone with saved settings keeps what they had,
+      // so an update never restyles an existing board.
+      if (stored === null) saved = { cardStyle: "metric" };
       // Card style replaced two switches in v3.19.0: "Sketch card layout" and "Quiet style". Saved
       // settings from before keep their look; "pills" (the sketch layout without the quiet style)
       // isn't offered any more but still works for anyone who had it.
@@ -3391,10 +3394,16 @@
       cell.prepend(t);
     }
     if (metricTotals()) {
-      // over the cards' points column: as wide as it, its right edge on the cards' right edge
-      const card = cell.querySelector("li.vtb-card"), rail = card && card.querySelector(":scope > .spm-rail");
-      const right = card ? Math.max(0, Math.round(cell.getBoundingClientRect().right - card.getBoundingClientRect().right)) : 6;
-      const width = rail ? Math.round(rail.getBoundingClientRect().width) : 0;
+      // over the cards' points column: as wide as it, its right edge on the cards' right edge. Measured
+      // on a card that's shown (a card hidden by a filter measures 0 and pushed the total a column
+      // left); with none shown, on the column's header box
+      const cr = cell.getBoundingClientRect();
+      const card = [...cell.querySelectorAll("li.vtb-card")].find((c) => isShown(c) && c.getBoundingClientRect().width > 0);
+      const rail = card && card.querySelector(":scope > .spm-rail");
+      const hbox = !card && [...document.querySelectorAll("li.v-lane-header-item")].find((h) => cell.id && h.id === cell.id)?.querySelector(".spm-total-colbox");
+      const ref = card ? card.getBoundingClientRect() : hbox ? hbox.getBoundingClientRect() : null;
+      const right = ref && ref.width > 0 ? Math.max(0, Math.min(Math.round(cr.right - ref.right), Math.round(cr.width / 2))) : 6;
+      const width = rail ? Math.round(rail.getBoundingClientRect().width) : hbox ? Math.round(hbox.getBoundingClientRect().width) : 0;
       styleIf(t, `display:flex;justify-content:flex-end;padding:.3em ${right}px 0 0`);
       styleIf(t.firstElementChild, boxCss(true) + (width ? `;width:${width}px` : ""));
     } else {
