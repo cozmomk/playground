@@ -17,19 +17,22 @@ module.exports = async (check) => {
         borders: [c1.querySelector(".spm-sk-pts"), c1.querySelector(".vtb-card-assignees-meta")].map((e) => cs(e).borderTopWidth),
         bold: cs(c1.querySelector(".spm-sk-pts .spm-n")).fontWeight, pts: c1.querySelector(".spm-sk-pts").innerText,
         boxesHidden: !vis(c1.querySelector(".spm-sk-check")), prog: vis(c1.querySelector(".spm-sk-prog")) ? c1.querySelector(".spm-sk-prog").textContent : null,
-        progTip: c1.querySelector(".spm-sk-prog").title, progDone: c3.querySelector(".spm-sk-prog").textContent,
+        progTip: ((c1.querySelector(".spm-sk-prog")._spmTip || {}).lines || []).join("\n"), progDone: c3.querySelector(".spm-sk-prog").textContent,
         stale: cs(c3.querySelector(".spm-sk-activity")).color, fresh: cs(c1.querySelector(".spm-sk-activity")).color,
         missText: vis(c2.querySelector(".spm-sk-misstext")) ? c2.querySelector(".spm-sk-misstext").textContent : null, circlesHidden: !vis(c2.querySelector(".spm-sk-miss")),
         chip: (() => { const t = c3.querySelector(".spm-sk-tab"); return { bg: cs(t).backgroundColor, radius: cs(t).borderTopLeftRadius }; })(),
         proj: (() => { const e = c1.querySelector(".spm-enh-sub"), p = c1.querySelector(".spm-proj-sub"), er = e.getBoundingClientRect(), pr = p.getBoundingClientRect(), kr = c1.getBoundingClientRect();
           return { text: p.textContent, below: pr.top >= er.bottom - 1, inside: pr.right <= kr.right + 0.5 && pr.width > 20, color: cs(p).color, icon: getComputedStyle(p, "::before").width !== "auto" && getComputedStyle(p, "::before").content !== "none", tip: p.title }; })(),
-        top: (() => { const t = c3.querySelector(":scope > .spm-sk-top"), num = t && t.querySelector(".spm-sk-num"), tabs = t && t.querySelector(".spm-sk-tabs");
+        top: (() => { const t = c3.querySelector(".spm-sk-top"), num = t && t.querySelector(".spm-sk-num"), tabs = t && t.querySelector(".spm-sk-tabs");
           const head = c3.querySelector(".vtb-card-header-wrapper").getBoundingClientRect(), hl = c3.querySelector(".sn-card-component_headline").getBoundingClientRect(), kr = c3.getBoundingClientRect();
           const nr = num && num.getBoundingClientRect(), tr = tabs && tabs.lastElementChild.getBoundingClientRect();
           return { num: num && num.textContent, sameRow: !!(nr && tr) && Math.abs((nr.top + nr.bottom) / 2 - (tr.top + tr.bottom) / 2) < 3,
             numAlignedWithTitle: !!nr && Math.abs(nr.left - hl.left) < 2, tagsRight: !!tr && tr.right > kr.left + kr.width * 0.6, aboveTitle: !!nr && nr.bottom <= head.top + 1,
-            titleHasNoNum: !c3.querySelector(".vtb-card-header-wrapper .spm-sk-num"), clearOfCorner: !!tr && tr.right <= kr.right - 20 }; })(),
-        plainTop: (() => { const t = c1.querySelector(":scope > .spm-sk-top"); return t && t.querySelector(".spm-sk-num")?.textContent; })()
+            titleHasNoNum: !c3.querySelector(".vtb-card-header-wrapper .spm-sk-num"), clearOfCorner: !!tr && tr.right <= kr.right - 20,
+            gap: nr ? Math.round(hl.top - nr.bottom) : null }; })(),
+        topGap: (() => { const t = c1.querySelector(".spm-sk-top"), hl = c1.querySelector(".sn-card-component_headline"), kr = c1.getBoundingClientRect();
+          return { aboveNum: Math.round(t.getBoundingClientRect().top - kr.top), numToTitle: Math.round(hl.getBoundingClientRect().top - t.getBoundingClientRect().bottom) }; })(),
+        plainTop: (() => { const t = c1.querySelector(".spm-sk-top"); return t && t.querySelector(".spm-sk-num")?.textContent; })()
       };
     });
     check("quiet style applies with the sketch layout", q.quiet, q);
@@ -47,6 +50,7 @@ module.exports = async (check) => {
     check("top line: #number on the left (aligned with the title), labels on the right, clear of the ⇥ corner", q.top.num === "#3" && q.top.sameRow &&
       q.top.numAlignedWithTitle && q.top.tagsRight && q.top.aboveTitle && q.top.titleHasNoNum && q.top.clearOfCorner, q.top);
     check("cards without labels still get the #number on the top line", q.plainTop === "#1", q.plainTop);
+    check("#number sits right above the title, with only the card's own top padding above it", q.topGap.numToTitle <= 4 && q.topGap.aboveNum <= 12, q.topGap);
     await h.turnOn(); await h.wait(700);
     const g = await b.evaluate(() => { const btn = document.querySelector("[id='STRY0000001_id'] > .spm-roll"), r = btn.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(btn); const t = range.getBoundingClientRect();

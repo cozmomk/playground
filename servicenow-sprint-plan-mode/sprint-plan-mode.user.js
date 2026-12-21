@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.18.0
+// @version      3.18.1
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.18.0";
+  const VERSION = "3.18.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -287,7 +287,6 @@
       li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
       li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
       li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline !important}
-      li.vtb-card.spm-quiet{padding-top:1.65em !important}
       li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
       li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
@@ -1675,13 +1674,11 @@
     .catch(() => null)
     .then((n) => n || api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
       .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
+  // One tooltip at a time, for all of the sketch layout's hover details (never also a native title)
   const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
-  const showNoteTip = (anchor, num) => {
-    const info = cardInfo[num];
-    const id = info && info.id;
-    if (!id || !/^\w+$/.test(id)) { log("last-note tooltip: no record id yet for", num); return; }
-    log("last-note tooltip for", num);
+  const openTip = (anchor) => {
     hideNoteTip();
+    document.querySelectorAll(".spm-note-tip").forEach((t) => t.remove());
     noteTipFor = anchor;
     noteTip = mk(document, "div", "", "position:fixed;z-index:2147483646;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
       `;border:1px solid ${C.border};border-radius:4px;box-shadow:0 2px 8px rgba(3,45,66,.2);font:12px/1.4 ${FONT};` +
@@ -1689,6 +1686,38 @@
     noteTip.className = "spm-ui spm-note-tip";
     noteTip.setAttribute("role", "tooltip");
     document.body.appendChild(noteTip);
+    return noteTip;
+  };
+  const placeTip = (anchor) => {
+    if (!noteTip || noteTipFor !== anchor) return;
+    const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
+    const top = r.bottom + 6 + t.height > innerHeight ? r.top - 6 - t.height : r.bottom + 6;
+    noteTip.style.left = `${Math.max(4, Math.min(r.left, innerWidth - t.width - 4))}px`;
+    noteTip.style.top = `${Math.max(4, top)}px`;
+  };
+  // A simple tooltip: a bold first line, then one line each
+  const showListTip = (anchor, head, lines) => {
+    const tip = openTip(anchor);
+    tip.replaceChildren(mk(document, "div", head, "font-weight:600;margin-bottom:2px"), ...lines.map((l) => mk(document, "div", l)));
+    placeTip(anchor);
+  };
+  // Hover shows the details; keyboard focus too. A mouse click goes through to the board's own
+  // card click (its default view), and closes the tooltip.
+  const hoverTip = (el, show) => {
+    el.tabIndex = 0;
+    el.addEventListener("mouseenter", show);
+    el.addEventListener("focus", () => { if (el.matches(":focus-visible")) show(); });
+    el.addEventListener("mouseleave", () => hideNoteTip(el));
+    el.addEventListener("blur", () => hideNoteTip(el));
+    el.addEventListener("mousedown", () => hideNoteTip());
+  };
+  addEventListener("scroll", () => hideNoteTip(), true);
+  const showNoteTip = (anchor, num) => {
+    const info = cardInfo[num];
+    const id = info && info.id;
+    if (!id || !/^\w+$/.test(id)) { log("last-note tooltip: no record id yet for", num); return; }
+    log("last-note tooltip for", num);
+    openTip(anchor);
     const place = () => {
       if (!noteTip) return;
       const r = anchor.getBoundingClientRect(), t = noteTip.getBoundingClientRect();
@@ -1781,22 +1810,22 @@
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
     const quiet = !!settings().quietCards;
-    // Quiet style: a top line with the #number on the left and the labels on the right, aligned
-    // with the title (drawn in room made at the top of the card)
+    // Quiet style: a top line with the #number on the left and the labels on the right, right above
+    // the title, in the card's own flow (no extra room added at the top of the card)
     const head = card.querySelector(".vtb-card-header-wrapper");
     const headline = head && head.querySelector(".sn-card-component_headline");
-    let top = card.querySelector(":scope > .spm-sk-top");
-    if (!quiet) top?.remove();
+    const tops = card.querySelectorAll(".spm-sk-top");
+    for (let k = 1; k < tops.length; k++) tops[k].remove();
+    let top = tops[0] || null;
+    if (!quiet || !head) top?.remove();
     else {
       if (!top) {
-        top = mk(document, "div", "", "position:absolute;top:.35em;right:2.6em;display:flex;align-items:center;justify-content:space-between;" +
-          "gap:.5em;min-width:0;line-height:1.3");
+        top = mk(document, "div", "", "display:flex;align-items:center;justify-content:space-between;gap:.5em;min-width:0;" +
+          "line-height:1.25;margin:0 1.9em .05em 0");
         top.className = "spm-ui spm-sk-top";
         stopCardEvents(top);
-        card.appendChild(top);
       }
-      const left = headline ? Math.round(headline.getBoundingClientRect().left - card.getBoundingClientRect().left) : 12;
-      if (top.dataset.left !== String(left)) { top.style.left = `${left}px`; top.dataset.left = String(left); }
+      if (top.nextElementSibling !== head) head.before(top);
     }
     // #number: on the top line (quiet) or before the title; opens the story like the STRY number link
     if (!headline) warnOnce("sk-title", "Card title (.vtb-card-header-wrapper) not found; the #number is left off");
@@ -1819,7 +1848,7 @@
           if (!openRecordLink(link)) { warnOnce("open-link", "Couldn't run the STRY number link's own handler; fell back to a click"); link.click(); }
         });
       }
-      if (quiet) { if (n.parentElement !== top) top.prepend(n); }
+      if (quiet && top) { if (n.parentElement !== top) top.prepend(n); }
       else if (n.parentElement !== head || n.nextElementSibling !== headline) head.insertBefore(n, headline);
     }
 
@@ -1836,15 +1865,15 @@
     for (let k = 1; k < allTabs.length; k++) allTabs[k].remove();
     let tabs = allTabs[0] || null;
     if (!labels.length) { tabs?.remove(); card.classList.remove("spm-sk-tabbed"); }
-    else if (quiet && tabs && tabs.parentElement !== top) top.appendChild(tabs);
-    else if (!quiet && tabs && tabs.parentElement !== card) card.appendChild(tabs);
+    else if (quiet && top && tabs && tabs.parentElement !== top) top.appendChild(tabs);
+    else if (!(quiet && top) && tabs && tabs.parentElement !== card) card.appendChild(tabs);
     else {
       if (!tabs) {
         tabs = mk(document, "div", "", "position:absolute;top:0;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
           "align-items:flex-start;pointer-events:auto");
         tabs.className = "spm-ui spm-sk-tabs";
         stopCardEvents(tabs);
-        (quiet ? top : card).appendChild(tabs);
+        (quiet && top ? top : card).appendChild(tabs);
       }
       const key = JSON.stringify([labels, more]);
       if (tabs.dataset.key !== key) {
@@ -1896,7 +1925,7 @@
         }), ...(total > shown ? [Object.assign(mk(document, "span", `+${total - shown}`, "opacity:.7"),
           { title: list.slice(shown).map((it) => (it.done ? "✓ " : "☐ ") + (it.name || "item")).join("\n") })] : []));
         ck.classList.toggle("spm-sk-complete", all);
-        ck.title = all ? `Checklist complete (${total} of ${total})` : `Checklist: ${done} of ${total} done`;
+        ck.setAttribute("aria-label", all ? `Checklist complete (${total} of ${total})` : `Checklist: ${done} of ${total} done`);
       }
       const subs = card.querySelectorAll(".spm-card-sub");
       const anchor = subs.length ? subs[subs.length - 1] : head;
@@ -1917,22 +1946,21 @@
         foot.className = "spm-ui spm-sk-foot";
         foot.dataset.num = num;
         foot.dataset.inst = INSTANCE;
-        stopCardEvents(foot);
+        // Clicks on the footer go through to the board's own card click (its default view), except
+        // on the points, where a double-click edits them
         // Slim pills: as tall as the (reduced) avatar, with light borders
         const pill = mk(document, "span", "", "position:relative;display:inline-flex;align-items:center;align-self:stretch;min-width:3em;" +
           "justify-content:center;border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;" +
           "padding:0 .5em;font-size:.9em;color:inherit;cursor:text;white-space:nowrap");
         pill.className = "spm-pts spm-sk-pts";
         pill.dataset.noBar = "1";
+        stopCardEvents(pill);
         pill.addEventListener("dblclick", (e) => { e.preventDefault(); editPoints(num, pill); });
         // Work notes: [comment bubble with the count] [age], in one pill as tall as the avatar|points pill
         const act = mk(document, "span", "", "display:none;align-items:center;align-self:stretch;gap:.35em;padding:0 .5em;font-size:.9em;" +
           "border:1px solid color-mix(in srgb, currentColor 25%, transparent);border-radius:1em;white-space:nowrap;cursor:help");
         act.className = "spm-sk-activity";
-        act.tabIndex = 0;   // hover or focus: the last work note in a tooltip
-        const tipOn = () => showNoteTip(act, foot.dataset.num), tipOff = () => hideNoteTip(act);
-        act.addEventListener("mouseenter", tipOn); act.addEventListener("focus", tipOn);
-        act.addEventListener("mouseleave", tipOff); act.addEventListener("blur", tipOff);
+        hoverTip(act, () => showNoteTip(act, foot.dataset.num));   // the last work note
         const notes = mk(document, "span", "", "display:none;align-items:center;justify-content:center;min-width:1.4em;padding:0 .3em;" +
           "border:1px solid color-mix(in srgb, currentColor 35%, transparent);border-radius:.8em .8em .8em .15em;line-height:1.15");
         notes.className = "spm-sk-notes";
@@ -1944,6 +1972,7 @@
         // Quiet style only (hidden otherwise): the checklist as a bar with "3/5", missing fields as text
         const prog = mk(document, "span", "", "display:none;align-items:center;gap:.35em;cursor:help");
         prog.className = "spm-sk-prog";
+        hoverTip(prog, () => prog._spmTip && showListTip(prog, prog._spmTip.head, prog._spmTip.lines));
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
@@ -1966,8 +1995,9 @@
           prog.firstChild.firstChild.style.width = `${Math.round((100 * ckState.done) / ckState.total)}%`;
           prog.lastChild.textContent = ckState.all ? `✓ ${ckState.total}/${ckState.total}` : `${ckState.done}/${ckState.total}`;
           prog.lastChild.style.color = ckState.all ? C.copy : "";
-          prog.title = `Checklist: ${ckState.done} of ${ckState.total} done\n` +
-            ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`).join("\n");
+          prog._spmTip = { head: ckState.all ? `Checklist complete (${ckState.total} of ${ckState.total})` : `Checklist: ${ckState.done} of ${ckState.total} done`,
+            lines: ckState.list.map((it, i) => `${it.done ? "✓" : "☐"} ${it.name || `Item ${i + 1}`}`) };
+          prog.setAttribute("aria-label", prog._spmTip.head);
         }
       }
       if (missText) {
