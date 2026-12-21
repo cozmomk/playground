@@ -308,7 +308,18 @@ function attach(page, db, log) {
       log.checklists.push({ query: q, fields: u.searchParams.get("sysparm_fields") || "" });
       if (db.checklistDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
       return json(ids.flatMap((id) => ((db[id.replace("_id", "")] || {}).items || []).map(([name, done], i) =>
-        ({ "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
+        ({ sys_id: `ck_${id.replace("_id", "")}_${i}`, "checklist.document": id, name, complete: String(done), order: String(i * 100) }))));
+    }
+    // Ticking one item (the card's checklist drawer); refused when db.checklistWriteDenied
+    if (p.startsWith("/api/now/table/checklist_item/") && req.method() === "PATCH") {
+      const itemId = p.split("/").pop(), body = JSON.parse(req.postData() || "{}");
+      (log.checkWrites = log.checkWrites || []).push({ itemId, body });
+      if (db.checklistWriteDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const [, n, i] = /^ck_(\w+?)_(\d+)$/.exec(itemId) || [];
+      const it = n && db[n] && db[n].items && db[n].items[Number(i)];
+      if (!it) return json(null, 404);
+      it[1] = body.complete === "true";
+      return json({});
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
