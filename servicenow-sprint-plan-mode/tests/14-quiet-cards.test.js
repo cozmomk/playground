@@ -19,6 +19,7 @@ module.exports = async (check) => {
         boxesHidden: !vis(c1.querySelector(".spm-sk-check")), prog: vis(c1.querySelector(".spm-sk-prog")) ? c1.querySelector(".spm-sk-prog").textContent : null,
         progTip: ((c1.querySelector(".spm-sk-prog")._spmTip || {}).lines || []).join("\n"), progDone: c3.querySelector(".spm-sk-prog").textContent,
         missText: vis(c2.querySelector(".spm-sk-misstext")) ? c2.querySelector(".spm-sk-misstext").textContent : null, circlesHidden: !vis(c2.querySelector(".spm-sk-miss")),
+        missLabel: c2.querySelector(".spm-sk-misstext").getAttribute("aria-label"), missTag: (() => { const t = c2.querySelector(".spm-sk-misstag"); return t && { bg: cs(t).backgroundColor, color: cs(t).color }; })(),
         chip: (() => { const t = c3.querySelector(".spm-sk-tab"); return { bg: cs(t).backgroundColor, radius: cs(t).borderTopLeftRadius }; })(),
         proj: (() => { const i = c1.querySelector(".spm-sk-projicon"), hl = c1.querySelector(".sn-card-component_headline"), kr = c1.getBoundingClientRect();
           const ir = i && i.getBoundingClientRect(), hr = hl.getBoundingClientRect();
@@ -46,7 +47,8 @@ module.exports = async (check) => {
     check("no pill borders around the avatar and points; the number is bold", q.borders.every((w) => w === "0px") && Number(q.bold) >= 700 && q.pts === "5 pts", q);
     check("checklist as a progress bar with 1/3 and its items on hover; boxes hidden", q.boxesHidden && q.prog === "1/3" && /☐ Write the spec\n✓ Review with the team/.test(q.progTip), q);
     check("a finished checklist reads ✓ 2/2", q.progDone === "✓ 2/2", q.progDone);
-    check("missing fields as red text instead of circles", q.circlesHidden && /^No /.test(q.missText || "") && /Enhancement/.test(q.missText) && /Product/.test(q.missText), q);
+    check("missing fields as soft letter tags (E, P), the names in the label", q.circlesHidden && q.missText === "EP" && q.missLabel === "Missing Enhancement, Product", q);
+    check("the tags are a pale tint, not solid red", !!q.missTag && /^(rgba|color)/.test(q.missTag.bg) && q.missTag.bg !== "rgb(198, 40, 40)", q.missTag);
     check("label tabs as tinted chips", q.chip.bg !== "rgb(39, 142, 252)" && q.chip.radius === "3px", q.chip);
     check("top line: #number on the left (aligned with the title), labels on the right, clear of the ⇥ corner", q.top.num === "#3" && q.top.sameRow &&
       q.top.numAlignedWithTitle && q.top.tagsRight && q.top.aboveTitle && q.top.titleHasNoNum && q.top.clearOfCorner, q.top);
@@ -84,6 +86,15 @@ module.exports = async (check) => {
       const i = c.querySelector(".spm-sk-projicon"), ir = i.getBoundingClientRect(), kr = c.getBoundingClientRect(), hl = c.querySelector(".sn-card-component_headline");
       return { visible: ir.width > 5 && ir.right <= kr.right + 0.5 && ir.left >= kr.left, cut: hl.scrollWidth > hl.clientWidth }; });
     check("on a narrow card the folder stays in view; the title shortens instead", narrow.visible && narrow.cut, narrow);
+    // A theme that defines ServiceNow's colours: the tags, the folder and the status chip follow it
+    const themed = await b.evaluate(async () => {
+      document.documentElement.style.setProperty("--now-color_alert--critical-2", "120, 0, 160");
+      document.documentElement.style.setProperty("--now-color_alert--info-2", "0, 128, 128");
+      await new Promise((r) => setTimeout(r, 100));
+      const c = document.getElementById("STRY0000001_id"), c2 = document.getElementById("STRY0000002_id");
+      return { tag: getComputedStyle(c2.querySelector(".spm-sk-misstag")).backgroundColor, folder: getComputedStyle(c.querySelector(".spm-sk-projicon")).color };
+    });
+    check("with a ServiceNow theme's colours defined, the tags and folder use them", /120|0\.47/.test(themed.tag) && themed.folder === "rgb(0, 128, 128)", themed);
     await h.page.screenshot({ path: process.env.SPM_SHOT || "/dev/null" }).catch(() => {});
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }

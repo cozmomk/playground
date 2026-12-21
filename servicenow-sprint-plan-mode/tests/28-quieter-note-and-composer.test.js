@@ -24,7 +24,7 @@ module.exports = async (check) => {
         iconShown: cs(r2.querySelector(".spm-sk-noteicon")).visibility, inBox: r2.parentElement.classList.contains("spm-sk-notebox") };
     });
     check("a due note colours only its age chip: no tinted row, the text as light as on a calm note", look.dueRowBg === "rgba(0, 0, 0, 0)" && look.dueText === look.calmText &&
-      look.chip === "rgb(251, 231, 181)" && look.iconShown === "visible", look);
+      look.chip !== "rgba(0, 0, 0, 0)" && /^(rgba|color)/.test(look.chip) && look.iconShown === "visible", look);
     check("the note text is lighter than the card text", look.textAlpha < 0.8, look);
 
     // Click the speech bubble: a box to write in opens under the line; nothing opens the story
@@ -62,13 +62,13 @@ module.exports = async (check) => {
     await h.until(() => h.log.patches.some((p) => p.n === "STRY0000001"), 4000, "saved");
     await h.until(() => b.evaluate((s) => /Vendor confirmed/.test(document.querySelector(`${s} .spm-sk-notetext`)?.textContent || ""), sel), 3000, "line updated").catch(() => {});
     const saved = await b.evaluate((s) => { const r = document.querySelector(`${s} .spm-sk-noterow`);
-      return { box: !!document.querySelector(`${s} .spm-sk-composer`), chip: r.querySelector(".spm-sk-chip").textContent, text: r.querySelector(".spm-sk-notetext").textContent,
+      return { box: !!document.querySelector(`${s} .spm-sk-composer`), chip: r.querySelector(".spm-sk-chip").textContent, text: r.querySelector(".spm-sk-noteq").textContent,
         forms: window.formsOpened, quick: window.quickViews }; }, sel);
     check("Save sends one PATCH with just the work note", h.log.patches.length === 1 && JSON.stringify(h.log.patches[0].body) === JSON.stringify({ work_notes: "Vendor confirmed the install date" }), h.log.patches);
     check("the line shows the new note at once (today), and the box closes", !saved.box && saved.chip === "today" && saved.text === "“Vendor confirmed the install date”" && !saved.forms && !saved.quick, saved);
-    await h.until(() => b.evaluate((s) => /Kim Kay/.test(document.querySelector(`${s} .spm-sk-notewho`)?.textContent || ""), sel), 4000, "author re-read").catch(() => {});
+    await h.until(() => b.evaluate((s) => /KK/.test(document.querySelector(`${s} .spm-sk-notewho`)?.textContent || ""), sel), 4000, "author re-read").catch(() => {});
     const who = await b.evaluate((s) => document.querySelector(`${s} .spm-sk-notewho`)?.textContent, sel);
-    check("then the author's name is read back from the story", who === "· Kim Kay", who);
+    check("then the author's name is read back from the story", who === "– KK", who);
     check("the save is in the activity log", (await h.history()).some((m) => /STRY0000001 work note added from the card/.test(m)), await h.history());
 
     // Cancel button; then the rest of the line still opens the story

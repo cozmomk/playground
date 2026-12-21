@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.31.0";
+  const VERSION = "3.32.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -324,8 +324,9 @@
       li.vtb-card.spm-quiet .spm-sk-activity,li.vtb-card.spm-quiet .spm-sk-addnote,li.vtb-card.spm-quiet .spm-sk-nonote{display:none !important}
       .spm-sk-noterow{display:flex;align-items:center;gap:.45em;margin:.35em -.4em 0;padding:.15em .4em;border-radius:.3em;cursor:pointer;min-width:0;font-size:.9em}
       .spm-sk-noterow:hover,.spm-sk-noterow:focus-visible{background:color-mix(in srgb, currentColor 8%, transparent);outline:none}
-      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:color-mix(in srgb, currentColor 62%, transparent)}
-      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;color:color-mix(in srgb, currentColor 50%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
+      .spm-sk-noterow .spm-sk-notetext{flex:1;min-width:0;display:flex;align-items:baseline;white-space:nowrap;color:color-mix(in srgb, currentColor 62%, transparent)}
+      .spm-sk-noterow .spm-sk-noteq{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+      .spm-sk-noterow .spm-sk-notewho{flex:0 0 auto;white-space:nowrap;margin-left:.3em;font-size:.92em;color:color-mix(in srgb, currentColor 75%, transparent)}.spm-sk-noterow .spm-sk-notewho:empty{display:none}
       .spm-sk-noterow .spm-sk-chip{flex:0 0 auto;font-size:.88em;font-weight:600;border-radius:.7em;padding:0 .45em;line-height:1.45;
         background:color-mix(in srgb, currentColor 9%, transparent);opacity:.85;font-variant-numeric:tabular-nums}
       .spm-sk-noterow .spm-sk-noteicon{flex:0 0 auto;display:inline-flex;color:color-mix(in srgb, currentColor 45%, transparent);visibility:hidden;
@@ -333,7 +334,7 @@
       .spm-sk-noterow:hover .spm-sk-noteicon,.spm-sk-noterow:focus-within .spm-sk-noteicon,.spm-sk-noterow.spm-sk-due .spm-sk-noteicon,
         .spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{visibility:visible}
       .spm-sk-noterow .spm-sk-noteicon:hover,.spm-sk-noterow .spm-sk-noteicon:focus-visible,.spm-sk-notebox.spm-sk-writing .spm-sk-noteicon{color:${C.original};background:color-mix(in srgb, ${C.original} 12%, transparent)}
-      .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:#fbe7b5;color:#7a4f00;opacity:1}
+      .spm-sk-noterow.spm-sk-due .spm-sk-chip{background:color-mix(in srgb, rgb(var(--spm-warn)) 26%, transparent);color:color-mix(in srgb, rgb(var(--spm-warn)) 45%, currentColor);opacity:1}
       .spm-sk-noterow.spm-sk-empty .spm-sk-notetext{color:color-mix(in srgb, currentColor 50%, transparent)}
       .spm-sk-composer{margin:.3em 0 0;display:flex;flex-direction:column;gap:.3em;font-size:.9em}
       .spm-sk-composer textarea{width:100%;min-height:3.4em;resize:vertical;font:inherit;color:inherit;background:#fff;border:1px solid color-mix(in srgb, currentColor 25%, transparent);
@@ -346,17 +347,25 @@
       .spm-sk-compbtn.spm-sk-compsave{background:${C.original};border-color:${C.original};color:#fff}
       .spm-sk-compbtn:disabled{opacity:.5;cursor:default}
       .spm-sk-compbtn:focus-visible{outline:2px solid #278efc;outline-offset:1px}
-      .spm-sk-step{white-space:nowrap}.spm-sk-step.spm-sk-due{color:#a15c00;font-weight:600}
+      li.vtb-card.spm-sketch{--spm-crit:var(--now-color_alert--critical-2, 198, 40, 40);--spm-warn:var(--now-color_alert--warning-2, 224, 168, 0);
+        --spm-info:var(--now-color_alert--info-2, 21, 101, 192)}
+      .spm-sk-step{white-space:nowrap}.spm-sk-step.spm-sk-due{color:color-mix(in srgb, rgb(var(--spm-warn)) 55%, currentColor);font-weight:600}
       .spm-sk-status{font-size:.85em;font-weight:700;letter-spacing:.03em;text-transform:uppercase;border-radius:.25em;padding:0 .4em;line-height:1.5;
-        background:color-mix(in srgb, ${C.original} 12%, transparent);color:${C.original};white-space:nowrap}
-      li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline !important}
+        background:color-mix(in srgb, rgb(var(--spm-info)) 12%, transparent);color:rgb(var(--spm-info));white-space:nowrap}
+      li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline-flex !important}
+      .spm-sk-misstext{gap:.2em;align-items:center}
+      .spm-sk-misstag{display:inline-flex;align-items:center;justify-content:center;min-width:1.35em;height:1.35em;padding:0 .2em;border-radius:.3em;
+        background:color-mix(in srgb, rgb(var(--spm-crit)) 12%, transparent);color:color-mix(in srgb, rgb(var(--spm-crit)) 80%, currentColor);font-size:.78em;font-weight:700;line-height:1}
       li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
       li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
       li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
       li.vtb-card.spm-quiet .spm-proj-sub{display:none !important}
       li.vtb-card.spm-quiet .vtb-card-header-wrapper > .sn-card-component_headline{flex:0 1 auto}
-      .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:${C.original};opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
+      li.vtb-card.spm-quiet.spm-wrap-title .vtb-card-header-wrapper{display:block !important}
+      li.vtb-card.spm-quiet.spm-wrap-title .vtb-card-header-wrapper > .sn-card-component_headline{display:inline !important}
+      li.vtb-card.spm-quiet.spm-wrap-title .spm-sk-projicon{vertical-align:-.05em;margin-left:.3em;margin-right:-.45em}
+      .spm-sk-projicon{flex:0 0 auto;display:inline-flex;align-self:center;color:rgb(var(--spm-info));opacity:.8;cursor:pointer;border-radius:.2em;outline:none}
       .spm-sk-projicon:hover,.spm-sk-projicon:focus-visible{opacity:1}.spm-sk-projicon:focus-visible{outline:2px solid #278efc;outline-offset:1px}
       li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
         border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
@@ -366,7 +375,8 @@
       li.vtb-card.spm-wrap-title .sn-card-component_headline{white-space:normal !important;overflow:visible !important;text-overflow:clip !important;
         -webkit-line-clamp:unset !important;max-height:none !important;height:auto !important;overflow-wrap:anywhere}
       li.vtb-card.spm-wrap-note .spm-sk-noterow{align-items:flex-start}
-      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-notetext{white-space:normal;display:block;overflow-wrap:anywhere}
+      li.vtb-card.spm-wrap-note .spm-sk-noterow .spm-sk-noteq{overflow:visible}
       .spm-visually-hidden{position:absolute !important;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);border:0;padding:0;opacity:0}
       input.spm-switch{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:28px;height:16px;margin:0;border-radius:8px;background:#c9d1d8;position:relative;cursor:pointer;transition:background .12s}
       input.spm-switch::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:left .12s}
@@ -2263,6 +2273,13 @@
     });
     ta.focus();
   };
+  const NOTE_WRAP_CHARS = 140;
+  // "Kevin Kramer" -> "KK"; one word (a user ID) stays as it is; your own note just saved -> "you"
+  const initials = (name) => {
+    if (name === "You") return "you";
+    const w = String(name).trim().split(/\s+/).filter((x) => /^\p{L}/u.test(x));
+    return w.length > 1 ? (w[0][0] + w[w.length - 1][0]).toUpperCase() : String(name).trim().slice(0, 12);
+  };
   const noteRow = (card, leaf, num, info, meta) => {
     const ni = noteInfo[info.id];
     let box = card.querySelector(".spm-sk-notebox");
@@ -2284,12 +2301,14 @@
       row.setAttribute("role", "button");
       const chip = mk(document, "span"); chip.className = "spm-sk-chip";
       const text = mk(document, "span"); text.className = "spm-sk-notetext";
-      const who = mk(document, "span"); who.className = "spm-sk-notewho";   // kept whole; the quote shortens instead
+      const q = mk(document, "span"); q.className = "spm-sk-noteq";
+      const who = mk(document, "span"); who.className = "spm-sk-notewho";   // initials, kept whole; the quote shortens instead
+      text.append(q, who);
       const icon = mk(document, "span"); icon.className = "spm-sk-noteicon"; icon.append(speechPlusIcon());
       icon.tabIndex = 0;
       icon.setAttribute("role", "button");
       icon.setAttribute("aria-label", `Write a work note on ${num}`);
-      row.append(chip, text, who, icon);
+      row.append(chip, text, icon);
       stopCardEvents(row);
       const open = (e) => { e.preventDefault(); hideNoteTip(); const link = leaf.closest("a") || leaf; if (!openRecordLink(link)) link.click(); };
       row.addEventListener("click", open);
@@ -2309,19 +2328,30 @@
     const due = expected && (empty || (days !== null && days >= CFG.nudgeNoteDays));
     const chip = row.querySelector(".spm-sk-chip"), text = row.querySelector(".spm-sk-notetext");
     const chipText = empty ? "" : days === null ? "" : days === 0 ? "today" : `${days}d`;
-    const quote = t && t.text ? `“${t.text.replace(/\s+/g, " ").trim()}”` : "";
-    const key = `${chipText}|${quote}|${t ? t.by : ""}|${due}|${empty}`;
+    // Wrapped, a long note is cut at a word to about three lines of this card's width, so the
+    // initials still follow it (the tooltip has the whole note); on one line the quote shortens
+    // with "…" instead
+    const wrap = card.classList.contains("spm-wrap-note");
+    let body = t && t.text ? t.text.replace(/\s+/g, " ").trim() : "";
+    let cap = 0;
+    if (wrap) {
+      const w = text.clientWidth, fs = parseFloat(getComputedStyle(text).fontSize) || 12;
+      cap = w > 0 ? Math.max(30, Math.floor(w / (fs * 0.55)) * 3 - 10) : NOTE_WRAP_CHARS;
+      if (body.length > cap) body = body.slice(0, cap).replace(/\s+\S*$/, "") + "…";
+    }
+    const quote = body ? `“${body}”` : "";
+    const by = !empty && t && t.by ? t.by : "";
+    const key = `${chipText}|${quote}|${by}|${due}|${empty}|${cap}`;
     if (row.dataset.key !== key) {
       row.dataset.key = key;
       chip.textContent = chipText;
       chip.style.display = chipText ? "" : "none";
-      text.textContent = empty ? "No work notes yet" : quote || "Latest work note";
-      const whoEl = row.querySelector(".spm-sk-notewho");
-      whoEl.textContent = !empty && t && t.by ? `· ${t.by}` : "";
+      row.querySelector(".spm-sk-noteq").textContent = empty ? "No work notes yet" : quote || "Latest work note";
+      row.querySelector(".spm-sk-notewho").textContent = by ? `– ${initials(by)}` : "";
       row.classList.toggle("spm-sk-due", due);
       row.classList.toggle("spm-sk-empty", empty);
       const label = empty ? "No work notes yet" : `Latest work note${days !== null ? `, ${chipText === "today" ? "today" : `${days} days ago`}` : ""}`;
-      row.setAttribute("aria-label", `${label}${due ? ", an update is due" : ""}. Opens the story`);
+      row.setAttribute("aria-label", `${label}${by ? `, by ${by}` : ""}${due ? ", an update is due" : ""}. Opens the story`);
       if (empty) row.title = "Add the first work note"; else row.removeAttribute("title");
     }
   };
@@ -2650,8 +2680,9 @@
         prog.append(Object.assign(mk(document, "span", "", "position:relative;display:inline-block;width:2.6em;height:.3em;border-radius:.15em;" +
           "background:color-mix(in srgb, currentColor 18%, transparent);overflow:hidden"), { className: "spm-sk-progbar" }), mk(document, "span"));
         prog.firstChild.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;background:${C.copy}`));
-        const missText = mk(document, "span", "", `display:none;margin-left:auto;color:${C.red};font-weight:600;white-space:nowrap`);
+        const missText = mk(document, "span", "", "display:none;margin-left:auto;white-space:nowrap;cursor:help");
         missText.className = "spm-sk-misstext";
+        hoverTip(missText, () => missText._spmTip && showListTip(missText, "Missing", missText._spmTip));
         // No work notes yet, on a story in progress: an open slot that opens the form to write one
         const add = mk(document, "span", "+ Add first note", "display:none;align-items:center;padding:0 .55em;border:1px dashed #d9a441;" +
           "border-radius:.8em;background:#fff8e6;color:#a15c00;font-weight:600;white-space:nowrap;cursor:pointer;line-height:1.35");
@@ -2690,8 +2721,13 @@
       if (missText) {
         const list = missingList(num, info);
         missText.dataset.on = list.length ? "1" : "";
-        const t = list.length ? `No ${list.map((x) => x.label).join(" · ")}` : "";
-        if (missText.textContent !== t) { missText.textContent = t; missText.title = t ? `Missing: ${list.map((x) => x.label).join(", ")}` : ""; }
+        const key = list.map((x) => x.field).join(",");
+        if (missText.dataset.key !== key) {
+          missText.dataset.key = key;
+          missText.replaceChildren(...list.map((x) => Object.assign(mk(document, "span", x.icon), { className: "spm-sk-misstag" })));
+          missText._spmTip = list.map((x) => x.label);
+          if (list.length) missText.setAttribute("aria-label", `Missing ${list.map((x) => x.label).join(", ")}`); else missText.removeAttribute("aria-label");
+        }
       }
       const ni = noteInfo[info.id];
       const notes = foot.querySelector(".spm-sk-notes"), age = foot.querySelector(".spm-sk-age");
