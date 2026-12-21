@@ -28,4 +28,17 @@ module.exports = async (check) => {
       await b.evaluate(() => /vendor/.test(document.querySelector(".spm-note-tip")?.textContent || "")));
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
+
+  // Journal rows can be counted but not read: the story's own Work notes field is used instead
+  const h2 = await start({ settings: { sketchCards: true } });
+  try {
+    h2.db.journalRowsHidden = true;
+    const b = h2.board();
+    await h2.until(() => b.evaluate(() => { const a = document.querySelector("[id='STRY0000001_id'] .spm-sk-activity"); return a && a.offsetParent !== null; }), 8000, "pill");
+    await b.hover("[id='STRY0000001_id'] .spm-sk-activity");
+    await h2.until(() => b.evaluate(() => /Vendor confirmed/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 4000, "fallback text");
+    const t = await b.evaluate(() => document.querySelector(".spm-note-tip").textContent);
+    check("journal rows not readable: falls back to the story's Work notes, newest entry only, with its author", t.includes("Kim Kay") &&
+      t.includes("Vendor confirmed the date.\nSecond line.") && !t.includes("Older note") && !t.includes("(no text)"), t);
+  } finally { await h2.close(); }
 };

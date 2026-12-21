@@ -220,6 +220,10 @@ function attach(page, db, log) {
         if (body.work_notes) (db[n].notes = db[n].notes || []).push(body.work_notes);
         return json({});
       }
+      if ((u.searchParams.get("sysparm_fields") || "") === "work_notes") {   // journal history, as the Table API shows it
+        log.journal.push({ path: p, query: "", fields: "work_notes" });
+        return json({ work_notes: db[n].journal ? "2026-02-02 09:15:00 - Kim Kay (Work notes)\nVendor confirmed the date.\nSecond line.\n\n2026-01-20 11:00:00 - Ann Lee (Work notes)\nOlder note\n\n" : "" });
+      }
       const r = row(n, db[n]);
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
     }
@@ -234,6 +238,7 @@ function attach(page, db, log) {
         stats: { count: String(r.journal.count), max: { sys_created_on: stamp(r.journal.daysAgo) } } })));
       if (/\bvalue\b/.test(u.searchParams.get("sysparm_fields") || "")) {   // the last note, for the tooltip
         const one = /element_id=(\w+)/.exec(q), r = one && db[one[1].replace("_id", "")];
+        if (db.journalRowsHidden) return json([]);   // a role that can count journal rows but not read them
         return json(r && r.journal ? [{ value: r.journal.text || "<p>Waiting on the vendor &amp; legal</p>", sys_created_on: stamp(r.journal.daysAgo), sys_created_by: "kim.k" }] : []);
       }
       return json(hits.flatMap(([id, r]) => Array.from({ length: r.journal.count }, (_, i) => ({ element_id: id, sys_created_on: stamp(r.journal.daysAgo + i) }))));

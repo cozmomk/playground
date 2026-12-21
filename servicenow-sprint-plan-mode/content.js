@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.17.0";
+  const VERSION = "3.18.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -179,13 +179,12 @@
   };
   const SETTINGS = [
     { section: "cards", key: "sketchCards", label: "Sketch card layout", hint: "#number before the title, checklist boxes, size meter on the left edge, points next to the avatar, work-note count and age. Hides the card's description and field rows", def: false },
-    { section: "cards", key: "quietCards", label: "Quiet style (prototype)", hint: "With the sketch layout: no pill borders, one muted status line, the checklist as a progress bar, missing fields as red text", def: false },
+    { section: "cards", key: "quietCards", label: "Quiet style", hint: "With the sketch layout: #number and labels on a top line, no pill borders, one muted status line, the checklist as a progress bar, missing fields as red text", def: true },
     { section: "cards", key: "points", label: "Points on cards", hint: "Badge with the story points; double-click to edit", def: true },
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
     { section: "cards", key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
-    { section: "cards", key: "compactFooter", label: "One-line card footer", hint: "Avatar, points, number and age on one line", def: false },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "form", key: "sideBySide", label: "Side-by-side copy and original", hint: "Two popups while rolling a story over", def: true },
@@ -251,7 +250,8 @@
       li.vtb-card.spm-sketch .vtb-card-assignees-meta .sub-avatar span{font-size:.8em !important;line-height:1}
       li.vtb-card.spm-sketch.spm-sk-avatar .spm-sk-pts{border-left:0 !important;border-radius:0 1em 1em 0 !important}
       li.vtb-card.spm-sketch > .spm-roll{opacity:1 !important;top:0 !important;right:0 !important;width:2.3em;height:2.3em;
-        padding:.12em .22em 0 0 !important;border:0 !important;border-radius:0 .25em 0 0 !important;text-align:right;
+        display:flex !important;align-items:center;justify-content:center;box-sizing:border-box !important;
+        padding:0 0 .77em .77em !important;border:0 !important;border-radius:0 .25em 0 0 !important;text-align:center;
         clip-path:polygon(0 0,100% 0,100% 100%);background:color-mix(in srgb,currentColor 16%,transparent) !important;line-height:1}
       /* Quiet style (prototype): type and spacing instead of pills; colour only for exceptions */
       li.vtb-card.spm-quiet .vtb-card-component-meta-wrapper{align-items:center !important;gap:.65em}
@@ -270,12 +270,20 @@
       li.vtb-card.spm-quiet .spm-sk-age::before{content:"· ";opacity:.7}
       li.vtb-card.spm-quiet .spm-sk-check,li.vtb-card.spm-quiet .spm-sk-miss{display:none !important}
       li.vtb-card.spm-quiet .spm-sk-misstext[data-on="1"]{display:inline !important}
-      li.vtb-card.spm-quiet .spm-enh-sub,li.vtb-card.spm-quiet .spm-proj-sub{display:inline !important}
-      li.vtb-card.spm-quiet .spm-proj-sub::before{content:" · "}
+      li.vtb-card.spm-quiet{padding-top:1.65em !important}
+      li.vtb-card.spm-quiet .spm-sk-num{font-size:.8em;opacity:.65 !important;flex:0 0 auto}
+      li.vtb-card.spm-quiet .spm-sk-tabs{position:static !important;margin-left:auto;justify-content:flex-end;min-width:0}
+      li.vtb-card.spm-quiet .spm-sk-tab{margin-top:0 !important}
+      li.vtb-card.spm-quiet .vtb-card-header-wrapper{padding-right:0}
+      li.vtb-card.spm-quiet .spm-proj-sub{display:block !important;color:${C.original} !important;font-weight:600 !important}
+      li.vtb-card.spm-quiet .spm-proj-sub::before{content:"";display:inline-block;vertical-align:-.08em;margin-right:.35em;width:.95em;height:.8em;background:currentColor;
+        -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 13'%3E%3Cpath d='M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat;
+        mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 13'%3E%3Cpath d='M1 2.2A1.2 1.2 0 0 1 2.2 1h3.6l1.6 1.7h6.4A1.2 1.2 0 0 1 15 3.9v6.9a1.2 1.2 0 0 1-1.2 1.2H2.2A1.2 1.2 0 0 1 1 10.8z' fill='black'/%3E%3C/svg%3E") center/contain no-repeat}
       li.vtb-card.spm-quiet .spm-sk-tab{background:color-mix(in srgb,var(--spm-lc) 16%,#fff) !important;color:color-mix(in srgb,var(--spm-lc) 55%,#000) !important;
         border:0 !important;border-radius:3px !important;margin-top:.3em;padding:0 .5em !important}
       li.vtb-card.spm-quiet > .spm-roll{background:color-mix(in srgb,currentColor 8%,transparent) !important;opacity:.7 !important}
       li.vtb-card.spm-quiet:hover > .spm-roll,li.vtb-card.spm-quiet:focus-within > .spm-roll{opacity:1 !important;background:color-mix(in srgb,currentColor 18%,transparent) !important}
+      li.vtb-card > .spm-roll[hidden]{display:none !important}
       li.vtb-card.spm-sketch > .spm-roll:hover{background:color-mix(in srgb,currentColor 30%,transparent) !important}
       .spm-ui.spm-sk-num,.spm-ui.spm-sk-check,.spm-ui.spm-sk-foot{font-family:inherit;font-size:inherit;line-height:inherit;color:inherit}
       .spm-card{background:#fff;border:1px solid ${C.border};border-left:6px solid var(--spm-c);border-radius:4px;
@@ -1531,16 +1539,12 @@
       if (go) {   // only while the mode is on, and not on finished stories
         const show = isOn() && settings().rollover && !CFG.noRolloverStates.test(info.stateLabel || "") && !isCopyCard(card);
         go.style.display = show ? "" : "none";
+        go.hidden = !show;   // the sketch layout's stylesheet sets display, so hide with [hidden] too
         go.disabled = !show;
       }
       enhancementSubheader(card, leaf, info);
-      if (settings().sketchCards) {
-        if (card.querySelector("[data-spm-orig-css]")) restoreCss(card);   // the sketch layout has its own footer
-        sketchCard(card, leaf, num, info);
-      } else {
-        unsketch(card);
-        compactFooter(card);
-      }
+      if (settings().sketchCards) sketchCard(card, leaf, num, info);
+      else unsketch(card);
     }
     if (settings().sketchCards) {
       const ids = [...new Set(cards.map((c) => (cardInfo[c.num] || {}).id).filter(Boolean))];
@@ -1635,15 +1639,31 @@
     if (!/[<&]/.test(t)) return t.trim();
     try { return (new DOMParser().parseFromString(t, "text/html").body.textContent || "").trim(); } catch { return t.trim(); }
   };
+  // Newest entry of a journal field's display value, as the Table API gives it for the story:
+  // "<date time> - <name> (Work notes)\n<text>\n\n<older entries…>"
+  const newestJournalEntry = (display) => {
+    const t = String(display || "");
+    const re = /^(.+?) - (.+?) \((?:Work notes|[^()\n]*)\)\s*$/gm;
+    const first = re.exec(t);
+    if (!first) return t.trim() ? { by: "", text: plainNote(t.split(/\n\s*\n/)[0]) } : null;
+    const second = re.exec(t);
+    return { by: first[2].trim(), text: plainNote(t.slice(first.index + first[0].length, second ? second.index : undefined)) };
+  };
+  // The journal row first; when that's empty or refused (some roles can count journal entries but
+  // not read them), the story's own Work notes field, which the user can read on the form anyway
   const fetchLastNote = (id) => api(`/api/now/table/${CFG.journalTable}?sysparm_query=` +
       encodeURIComponent(`element=${CFG.notesField}^element_id=${id}^ORDERBYDESCsys_created_on`) +
       "&sysparm_fields=value,sys_created_on,sys_created_by&sysparm_limit=1")
-    .then((rows) => { const r = (rows || [])[0]; return r ? { at: parseUtc(r.sys_created_on), by: String(r.sys_created_by || ""), text: plainNote(r.value) } : { at: 0, by: "", text: "" }; });
+    .then((rows) => { const r = (rows || [])[0]; return r && String(r.value || "").trim() ? { at: parseUtc(r.sys_created_on), by: String(r.sys_created_by || ""), text: plainNote(r.value) } : null; })
+    .catch(() => null)
+    .then((n) => n || api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=${CFG.notesField}&sysparm_display_value=true&sysparm_exclude_reference_link=true`)
+      .then((r) => { const e = newestJournalEntry(r && r[CFG.notesField]); return e ? { at: 0, by: e.by, text: e.text } : { at: 0, by: "", text: "" }; }));
   const hideNoteTip = (anchor) => { if (!anchor || noteTipFor === anchor) { noteTip?.remove(); noteTip = null; noteTipFor = null; } };
   const showNoteTip = (anchor, num) => {
     const info = cardInfo[num];
     const id = info && info.id;
-    if (!id || !/^\w+$/.test(id)) return;
+    if (!id || !/^\w+$/.test(id)) { log("last-note tooltip: no record id yet for", num); return; }
+    log("last-note tooltip for", num);
     hideNoteTip();
     noteTipFor = anchor;
     noteTip = mk(document, "div", "", "position:fixed;z-index:2147483646;max-width:24em;padding:6px 9px;background:#fff;color:" + C.text +
@@ -1722,7 +1742,7 @@
   // points as one pill, work-note count, days since the last work note, E/T/P on the right ·
   // the story's share of the sprint capacity as a meter on the card's left edge · ⇥ as a corner.
   // The board's own parts are hidden with a stylesheet, never moved, so Angular keeps working.
-  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs";
+  const SK_NODES = ".spm-sk-num, .spm-sk-check, .spm-sk-foot, .spm-sk-meter, .spm-sk-tabs, .spm-sk-top";
   const unsketch = (card) => {
     if (!card.classList.contains("spm-sketch")) return;
     card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet");
@@ -1743,12 +1763,31 @@
     card.classList.toggle("spm-quiet", !!settings().quietCards);
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
-    // #number before the title; opens the story like the STRY number link
+    const quiet = !!settings().quietCards;
+    // Quiet style: a top line with the #number on the left and the labels on the right, aligned
+    // with the title (drawn in room made at the top of the card)
     const head = card.querySelector(".vtb-card-header-wrapper");
     const headline = head && head.querySelector(".sn-card-component_headline");
+    let top = card.querySelector(":scope > .spm-sk-top");
+    if (!quiet) top?.remove();
+    else {
+      if (!top) {
+        top = mk(document, "div", "", "position:absolute;top:.35em;right:2.6em;display:flex;align-items:center;justify-content:space-between;" +
+          "gap:.5em;min-width:0;line-height:1.3");
+        top.className = "spm-ui spm-sk-top";
+        stopCardEvents(top);
+        card.appendChild(top);
+      }
+      const left = headline ? Math.round(headline.getBoundingClientRect().left - card.getBoundingClientRect().left) : 12;
+      if (top.dataset.left !== String(left)) { top.style.left = `${left}px`; top.dataset.left = String(left); }
+    }
+    // #number: on the top line (quiet) or before the title; opens the story like the STRY number link
     if (!headline) warnOnce("sk-title", "Card title (.vtb-card-header-wrapper) not found; the #number is left off");
     else {
-      let n = head.querySelector(":scope > .spm-sk-num");
+      // Look anywhere in the card: in the quiet style it lives on the top line, not in the title row
+      const nums = card.querySelectorAll(".spm-sk-num");
+      for (let k = 1; k < nums.length; k++) nums[k].remove();
+      let n = nums[0] || null;
       if (!n || n.dataset.num !== num) {
         n?.remove();
         n = mk(document, "a", "#" + shortNum(num), "flex:0 0 auto;color:inherit;text-decoration:none;cursor:pointer;opacity:.7;font-weight:inherit");
@@ -1762,8 +1801,9 @@
           const link = leaf.closest("a") || leaf;
           if (!openRecordLink(link)) { warnOnce("open-link", "Couldn't run the STRY number link's own handler; fell back to a click"); link.click(); }
         });
-        head.insertBefore(n, headline);
       }
+      if (quiet) { if (n.parentElement !== top) top.prepend(n); }
+      else if (n.parentElement !== head || n.nextElementSibling !== headline) head.insertBefore(n, headline);
     }
 
     // Labels as tabs hanging from the card's top edge, from the board's own label dots (their
@@ -1775,15 +1815,19 @@
       bg: e.style.backgroundColor || getComputedStyle(e).backgroundColor, border: e.style.borderColor || "" })) : [];
     const more = labBox ? [...labBox.children].filter((e) => !e.classList.contains("sn-card-component-label") && e.textContent.trim())
       .map((e) => e.textContent.trim()).join(" ") : "";
-    let tabs = card.querySelector(":scope > .spm-sk-tabs");
+    const allTabs = card.querySelectorAll(".spm-sk-tabs");   // on the card or on the quiet top line
+    for (let k = 1; k < allTabs.length; k++) allTabs[k].remove();
+    let tabs = allTabs[0] || null;
     if (!labels.length) { tabs?.remove(); card.classList.remove("spm-sk-tabbed"); }
+    else if (quiet && tabs && tabs.parentElement !== top) top.appendChild(tabs);
+    else if (!quiet && tabs && tabs.parentElement !== card) card.appendChild(tabs);
     else {
       if (!tabs) {
         tabs = mk(document, "div", "", "position:absolute;top:0;left:.5em;right:2.6em;display:flex;gap:.2em;overflow:hidden;" +
           "align-items:flex-start;pointer-events:auto");
         tabs.className = "spm-ui spm-sk-tabs";
         stopCardEvents(tabs);
-        card.appendChild(tabs);
+        (quiet ? top : card).appendChild(tabs);
       }
       const key = JSON.stringify([labels, more]);
       if (tabs.dataset.key !== key) {
@@ -1851,7 +1895,8 @@
       let foot = meta.querySelector(":scope > .spm-sk-foot");
       if (!foot || foot.dataset.num !== num || foot.dataset.inst !== INSTANCE) {
         foot?.remove();
-        foot = mk(document, "span", "", "display:flex;align-items:center;gap:.5em;flex:1 1 auto;min-width:0;white-space:nowrap");
+        // position + z-index: above anything the board lays over the card, so hovering reaches the pills
+        foot = mk(document, "span", "", "position:relative;z-index:3;display:flex;align-items:center;gap:.5em;flex:1 1 auto;min-width:0;white-space:nowrap");
         foot.className = "spm-ui spm-sk-foot";
         foot.dataset.num = num;
         foot.dataset.inst = INSTANCE;
@@ -1965,59 +2010,6 @@
     }
   };
 
-  // One-line card footer: the board's meta section (avatar · checklist · [our tools] STRY number · age)
-  // laid out as a single row. Only layout properties are set, and each element's own inline style is
-  // kept so it can be put back exactly when the setting is turned off.
-  const setCss = (n, css) => {
-    if (!n) return;
-    if (n.dataset.spmOrigCss === undefined) n.dataset.spmOrigCss = n.getAttribute("style") || "";
-    const full = n.dataset.spmOrigCss + ";" + css;
-    if (n.dataset.spmCss !== full) { n.setAttribute("style", full); n.dataset.spmCss = full; }
-  };
-  const restoreCss = (root) => {
-    for (const n of root.querySelectorAll("[data-spm-orig-css]")) {
-      n.dataset.spmOrigCss ? n.setAttribute("style", n.dataset.spmOrigCss) : n.removeAttribute("style");
-      delete n.dataset.spmOrigCss;
-      delete n.dataset.spmCss;
-    }
-  };
-  const compactFooter = (card) => {
-    const meta = card.querySelector(".vtb-card-component-meta-wrapper");
-    if (!meta) {
-      if (settings().compactFooter) warnOnce("footer", "Card footer (.vtb-card-component-meta-wrapper) not found; one-line footer skipped");
-      return;
-    }
-    if (!settings().compactFooter) { if (card.querySelector("[data-spm-orig-css]")) restoreCss(card); return; }
-    const last = meta.querySelector(".vtb-card-component_meta_last");
-    // Row direction is forced: the board lays these sections out as columns
-    setCss(meta, "display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
-      "align-items:center !important;gap:.45em;min-width:0");
-    for (const part of meta.children) {
-      if (part === last) continue;
-      setCss(part, "flex:0 0 auto;float:none;margin-top:0;margin-bottom:0");
-    }
-    if (!last) return;
-    setCss(last, "margin-left:auto !important;display:flex !important;flex-direction:row !important;flex-wrap:nowrap !important;" +
-      "align-items:center !important;justify-content:flex-end !important;gap:.45em;flex:1 1 auto;min-width:0;float:none;" +
-      "white-space:nowrap;text-align:right;margin-top:0;margin-bottom:0");
-    for (const part of last.children) {
-      if (part.classList.contains("spm-card-tools")) {
-        setCss(part, "flex:0 0 auto;width:auto !important;margin:0 !important;align-self:center !important");
-        continue;
-      }
-      if (part.matches("a.open-record-button, a.sn-card-component-detail")) {
-        // On the board this link is a full-width block (width:100%), which pushed the points onto the
-        // avatar and squeezed the age to nothing: size it to its text
-        setCss(part, "flex:0 0 auto !important;width:auto !important;max-width:none !important;display:inline;float:none;" +
-          "margin:0 !important;align-self:center !important");
-        continue;
-      }
-      // the age ("2mo ago"): the one part allowed to shrink, with an ellipsis
-      setCss(part, "flex:0 1 auto !important;width:auto !important;min-width:0;display:block;float:none;overflow:hidden;" +
-        "text-overflow:ellipsis;white-space:nowrap;margin:0 !important;align-self:center !important;text-align:right");
-    }
-  };
-
   // ⇥ Copy to next sprint: in the card's top-right corner, shown when the card is hovered or
   // focused (the stylesheet fades it in); hidden entirely while the mode is off
   const rolloverButton = (card, num, leaf) => {
@@ -2092,7 +2084,8 @@
     if (!title) return;
     const color = getComputedStyle(numberLeaf).color;
     const after = subLine(card, "spm-enh-sub", title, enh, info.enhancement ? `${info.enhancement}: ${enh}` : enh, color);
-    subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `${info.project}: ${proj}` : proj, color);
+    const pl = subLine(card, "spm-proj-sub", after, proj, info.project && info.project !== proj ? `Project ${info.project}: ${proj}` : `Project: ${proj}`, color);
+    if (pl !== after) pl.setAttribute("aria-label", `Project: ${proj}`);
   };
   // ---- Board totals --------------------------------------------------------------
   // Visual Task Board markup (captured from the live board):
@@ -2236,7 +2229,6 @@
     document.querySelectorAll(".spm-card-tools, .spm-card-sub, li.vtb-card > .spm-roll").forEach((n) => n.remove());
     document.querySelectorAll("li.vtb-card.spm-sketch").forEach(unsketch);
     document.querySelectorAll("li.vtb-card.spm-pos").forEach((n) => n.classList.remove("spm-pos"));
-    restoreCss(document);
   };
 
   // In the story form: was this story sent here by the board's "Copy to next sprint"?

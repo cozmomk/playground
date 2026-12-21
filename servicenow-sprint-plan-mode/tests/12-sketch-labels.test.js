@@ -4,7 +4,7 @@
 const { start } = require("./lib/harness");
 
 module.exports = async (check) => {
-  const h = await start({ settings: { sketchCards: true } });
+  const h = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     const b = h.board();
     await h.until(() => b.evaluate(() => document.querySelectorAll("[id='STRY0000003_id'] .spm-sk-tab").length === 2), 8000, "tabs");
@@ -24,7 +24,7 @@ module.exports = async (check) => {
     check("tabs hang from the card's top edge, from its left", t.tabs.every((x) => Math.abs(x.top - t.cardTop) <= 1.5 && x.left >= t.cardLeft), t);
     check("tabs stay inside the card, above the title, clear of the card above", t.tabs.every((x) => x.top >= t.aboveBottom && x.bottom <= t.titleTop + 0.5), t);
     check("the board's label dots are hidden; no tabs on cards without labels", t.dotsHidden && t.none, t);
-    await h.page.evaluate(() => localStorage.setItem("sn_spm_settings", JSON.stringify({ sketchCards: false })));
+    await h.page.evaluate(() => localStorage.setItem("sn_spm_settings", JSON.stringify({ sketchCards: false, quietCards: false })));
     await h.wait(1200);
     const off = await b.evaluate(() => ({ tabs: document.querySelectorAll(".spm-sk-tabs").length,
       dots: getComputedStyle(document.querySelector("[id='STRY0000003_id'] .sn-card-component_labels")).display !== "none",

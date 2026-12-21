@@ -7,7 +7,7 @@ const boxes = (b, n) => b.evaluate((n) => [...document.querySelectorAll(`[id='${
   tip: x.title, done: x.classList.contains("spm-sk-done"), bg: getComputedStyle(x).backgroundColor })), n);
 
 module.exports = async (check) => {
-  const h = await start({ settings: { sketchCards: true } });
+  const h = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     const b = h.board();
     await h.until(async () => (await boxes(b, "STRY0000001"))[0]?.tip === "Write the spec", 8000, "item names");
@@ -22,7 +22,7 @@ module.exports = async (check) => {
     check("no page errors", h.log.errors.length === 0, h.log.errors);
   } finally { await h.close(); }
 
-  const h2 = await start({ settings: { sketchCards: true } });
+  const h2 = await start({ settings: { sketchCards: true, quietCards: false } });
   try {
     h2.db.checklistDenied = true;
     const b = h2.board();
