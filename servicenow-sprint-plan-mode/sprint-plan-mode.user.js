@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.23.0
+// @version      3.24.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.23.0";
+  const VERSION = "3.24.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -63,7 +63,8 @@
     boardTotals: true,                            // point totals per column, swimlane and cell (visible cards)
     noRolloverStates: /complete|closed|cancel/i,  // no "Copy to next sprint" on stories in these states
     copyTitle: /^\s*copy of\b/i,                  // titles of stories made by Copy Story: no ⇥ on these
-    sprintTotalAnchor: "",                        // CSS selector of the board title for the sprint total; empty = find it
+    sprintTotalAnchor: "",
+    sprintCapacityField: "",                      // rm_sprint field with the sprint's capacity in points; empty = find one (capacity, velocity…)                        // CSS selector of the board title for the sprint total; empty = find it
     journalTable: "sys_journal_field",            // work-note counts and dates (sketch card layout only)
     staleNoteDays: 30,                            // sketch layout: the work-note age turns amber after this many days
     freshNoteDays: 7,                             // ...and green up to this many days ("recently updated")
@@ -1413,7 +1414,7 @@
     chunks.reduce((prev, chunk) => prev.then(() => {
       const q = encodeURIComponent(`numberIN${chunk.join(",")}`);
       // enhancement.short_description: dot-walked, so one request covers the Enhancement text too
-      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${extra},enhancement.short_description,project,project.short_description` +
+      return api(`/api/now/table/${CFG.table}?sysparm_query=${q}&sysparm_fields=sys_id,number,story_points,state,${CFG.sprintField},assigned_to,${extra},enhancement.short_description,project,project.short_description` +
         `&sysparm_display_value=all&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length}`)
         .then((rows) => {
           for (const r of rows || []) {
@@ -1422,7 +1423,8 @@
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
               empty: CFG.cardMissingFields.filter((m) => !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
-              project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : "") };
+              project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
+              sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to") };
           }
         });
     }), Promise.resolve())
@@ -2431,7 +2433,7 @@
       header.style.setProperty("--spm-colbox-room", `calc(${width ? `${width}px` : "3.6em"} + ${right}px + .5em)`);
       box.dataset.pos = css;
     }
-    const v = Math.round(value * 10) / 10, cap = capacity(), share = (v / cap) * 100;
+    const v = Math.round(value * 10) / 10, cap = boardCap ? boardCap.cap : capacity(), share = (v / cap) * 100;
     const key = `${v}|${cap}`;
     if (box.dataset.key !== key) {
       box.dataset.key = key;
@@ -2509,6 +2511,7 @@
     }
     showColumns("Points of the visible cards in this column, all swimlanes");
     document.querySelectorAll(".spm-sprint-total").forEach((n) => n.remove());   // several sprints: no single total
+    boardCap = null;
   };
 
   // ---- Sprint total -------------------------------------------------------------
@@ -2516,6 +2519,53 @@
   // of visible stories, their points, and the share of the sprint capacity (⚙), beside the board's
   // title. Neutral up to 90%, amber up to 100%, red above. Follows the board's filter, like the
   // column totals. If no title can be found, it sits on a thin line above the column headers.
+  // The sprint's own capacity: the sprint most of the visible stories are in, read once (refreshed
+  // every 5 minutes); its capacity field is CFG.sprintCapacityField or the first numeric field
+  // named like capacity / velocity. Used for the whole team, i.e. when no card is filtered out.
+  const sprintCaps = {};   // sprint sys_id -> { cap, field, label } | { none } | "loading"
+  const sprintCapacity = (stories) => {
+    const tally = {};
+    for (const c of stories) {
+      const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"), ci = a && cardInfo[a.textContent.trim()];
+      if (ci && ci.sprint) tally[ci.sprint] = (tally[ci.sprint] || 0) + 1;
+    }
+    const id = Object.keys(tally).sort((x, y) => tally[y] - tally[x])[0];
+    if (!id || !/^\w+$/.test(id)) return null;
+    const known = sprintCaps[id];
+    if (!known || (known !== "loading" && Date.now() - known.at > 5 * 60 * 1000)) {
+      sprintCaps[id] = "loading";
+      api(`/api/now/table/rm_sprint/${id}?sysparm_exclude_reference_link=true`).then((r) => {
+        r = r || {};
+        const num = (f) => { const x = parseFloat(r[f]); return Number.isFinite(x) && x > 0 ? x : 0; };
+        const names = CFG.sprintCapacityField ? [CFG.sprintCapacityField]
+          : ["capacity", "team_capacity", "sprint_capacity", "planned_capacity", "velocity", "team_velocity",
+             ...Object.keys(r).filter((f) => /capacity|velocity/i.test(f))];
+        const field = names.find((f) => num(f));
+        sprintCaps[id] = field ? { cap: num(field), field, label: r.short_description || r.number || "", at: Date.now() }
+          : { none: true, at: Date.now() };
+        if (!field) log("sprint capacity: no capacity or velocity field with a value on", r.number || id, "- using the ⚙ capacity");
+      }).catch((err) => { sprintCaps[id] = { none: true, at: Date.now(), error: err.message }; });
+      return null;
+    }
+    return known === "loading" || known.none ? null : known;
+  };
+  let boardCap = null;   // { cap, why, … }: the capacity the board's totals are measured against
+  // Capacity for the column and sprint totals (cards are always measured against one person's
+  // capacity in ⚙): the group's pooled capacity, unless the filter leaves one person's stories:
+  //   - one person selected (cards hidden, all visible stories theirs): that person, the ⚙ capacity
+  //   - otherwise the sprint record's capacity field (sprintCapacity), if it has one
+  //   - otherwise an estimate: ⚙ capacity × the number of people with stories on the board
+  const infoOf = (c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && cardInfo[a.textContent.trim()]; };
+  const totalsCapacity = (all, stories, hidden) => {
+    const people = (cards) => new Set(cards.map(infoOf).filter(Boolean).map((i) => i.assignee).filter(Boolean));
+    const shownPeople = people(stories);
+    if (hidden > 0 && shownPeople.size === 1) return { cap: capacity(), why: "individual" };
+    const sc = sprintCapacity(stories.length ? stories : all);
+    if (sc) return { ...sc, why: "sprint" };
+    const everyone = people(all).size;
+    return everyone > 1 ? { cap: capacity() * everyone, why: "estimate", people: everyone } : { cap: capacity(), why: "individual" };
+  };
+
   // An element's text without the script's own additions (the sprint total sits inside the title)
   const ownText = (n) => { const c = n.cloneNode(true); c.querySelectorAll(".spm-ui").forEach((x) => x.remove()); return c.textContent.trim(); };
   const boardTitle = () => {
@@ -2538,7 +2588,10 @@
     const all = [...document.querySelectorAll("li.vtb-card")];
     const stories = shown.filter((c) => { const a = c.querySelector("a.sn-card-component-detail, a.open-record-button"); return a && NUM_RE.test(a.textContent.trim()); });
     const pts = Math.round(stories.reduce((t, c) => t + cardPoints(c), 0) * 10) / 10;
-    const cap = capacity(), share = (pts / cap) * 100, hidden = all.length - shown.length;
+    const hidden = all.length - shown.length;
+    const tc = totalsCapacity(all, stories, hidden);
+    boardCap = tc;
+    const cap = tc.cap, share = (pts / cap) * 100;
     const color = share > 100 ? C.red : share > 90 ? "#e0a800" : "color-mix(in srgb, currentColor 55%, transparent)";
     const title = boardTitle();
     const inline = !!title;
@@ -2564,7 +2617,7 @@
       const ni = ci && noteInfo[ci.id];
       return ni && !ni.count && !CFG.notesNotExpected.test(ci.stateLabel || "");
     }).length;
-    const key = `${stories.length}|${pts}|${cap}|${hidden}|${silent}`;
+    const key = `${stories.length}|${pts}|${cap}|${hidden}|${silent}|${tc.why}`;
     if (box.dataset.key === key) return;
     box.dataset.key = key;
     const big = (t) => mk(document, "b", t, "font-size:1.25em;font-weight:700");
@@ -2572,13 +2625,17 @@
     const bar = mk(document, "span", "", "position:relative;display:inline-block;width:7em;height:.42em;border-radius:.21em;overflow:hidden;" +
       "background:color-mix(in srgb, currentColor 15%, transparent)");
     bar.append(mk(document, "span", "", `position:absolute;left:0;top:0;bottom:0;width:${Math.min(100, Math.max(share, 2))}%;background:${color}`));
-    const pct = mk(document, "span", `${Math.round(share)}% of ${cap}`, share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
+    const pct = mk(document, "span", `${Math.round(share)}% of ${cap}` +
+      (tc.why === "sprint" ? " (team capacity)" : tc.why === "estimate" ? ` (team: ${tc.people} × ${capacity()})` : " (one person)"), share > 100 ? `color:${C.red};font-weight:600` : share > 90 ? "color:#a15c00;font-weight:600" : "opacity:.75");
     box.replaceChildren(
       mk(document, "span", "", ""), bar, pct);
     box.firstChild.append(big(String(stories.length)), muted(stories.length === 1 ? " story " : " stories "), big(String(pts)), muted(` ${unit(pts)}`));
     if (silent > 0) box.append(Object.assign(mk(document, "span", `· ${silent} in progress with no notes`, "color:#a15c00"), { className: "spm-sprint-silent" }));
     if (hidden > 0) box.append(muted(`(filtered: ${hidden} hidden)`));
-    box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of a ${cap}-point sprint (capacity in ⚙)` +
+    box.title = `${pts} ${unit(pts)} on ${stories.length} visible stor${stories.length === 1 ? "y" : "ies"}: ${Math.round(share)}% of ` +
+      (tc.why === "sprint" ? `the team's capacity, ${cap} points, from the sprint (${tc.label ? `${tc.label}, ` : ""}field ${tc.field})`
+        : tc.why === "estimate" ? `an estimated team capacity of ${cap} points (${tc.people} people with stories × ${capacity()} in ⚙; the sprint record has no capacity field)`
+        : `one person's capacity, ${cap} points (⚙)`) +
       (hidden > 0 ? `. ${hidden} card${hidden === 1 ? " is" : "s are"} hidden by the board's filter and not counted.` : "");
   };
 
