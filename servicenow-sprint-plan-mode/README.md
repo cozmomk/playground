@@ -268,7 +268,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
-| 3.50.0 | The card view's four text sizes (11, 13, 14, 20px) now apply everywhere: cards, totals, settings, tooltips and rollover panels; fix: the story view's last lines were cut off at the bottom of the window; its note box and title line up with the 16px margin |
+| 3.51.0 | The card view's four text sizes (11, 13, 14, 20px) now apply everywhere: cards, totals, settings, tooltips and rollover panels; fix: the story view's last lines were cut off at the bottom of the window; its note box and title line up with the 16px margin |
 | 3.49.1 | Fix: quick search in the story view found nothing on instances where a "contains" condition matches nothing for the user (query ACLs); it then uses the keyword search the lookup window's "for text" box uses |
 | 3.49.0 | Card view: Original view / Story view button in its top bar (and ⚙ Restyle the card view); Labels as switches that work the board's own labels panel; one type scale (11, 13, 14, 20px) and one 16px margin |
 | 3.48.0 | Story view: the title in the top bar next to the number (click to edit), a Description heading, Post beside the note box, an Add or edit link on Labels. Fix: no more `sys_dictionary` read, which left red "insufficient access" messages on the next page for users who can't query it |
