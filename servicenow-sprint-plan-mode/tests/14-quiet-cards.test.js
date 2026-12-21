@@ -32,6 +32,7 @@ module.exports = async (check) => {
             gap: nr ? Math.round(hl.top - nr.bottom) : null }; })(),
         topGap: (() => { const t = c1.querySelector(".spm-sk-top"), hl = c1.querySelector(".sn-card-component_headline"), kr = c1.getBoundingClientRect();
           return { aboveNum: Math.round(t.getBoundingClientRect().top - kr.top), numToTitle: Math.round(hl.getBoundingClientRect().top - t.getBoundingClientRect().bottom) }; })(),
+        labelledGap: (() => { const t = c3.querySelector(".spm-sk-top"), kr = c3.getBoundingClientRect(); return Math.round(t.getBoundingClientRect().top - kr.top); })(),
         plainTop: (() => { const t = c1.querySelector(".spm-sk-top"); return t && t.querySelector(".spm-sk-num")?.textContent; })()
       };
     });
@@ -51,6 +52,7 @@ module.exports = async (check) => {
       q.top.numAlignedWithTitle && q.top.tagsRight && q.top.aboveTitle && q.top.titleHasNoNum && q.top.clearOfCorner, q.top);
     check("cards without labels still get the #number on the top line", q.plainTop === "#1", q.plainTop);
     check("#number sits right above the title, with only the card's own top padding above it", q.topGap.numToTitle <= 4 && q.topGap.aboveNum <= 12, q.topGap);
+    check("a card with labels has no extra space at the top (same as one without)", Math.abs(q.labelledGap - q.topGap.aboveNum) <= 2, { labelled: q.labelledGap, plain: q.topGap.aboveNum });
     await h.turnOn(); await h.wait(700);
     const g = await b.evaluate(() => { const btn = document.querySelector("[id='STRY0000001_id'] > .spm-roll"), r = btn.getBoundingClientRect();
       const range = document.createRange(); range.selectNodeContents(btn); const t = range.getBoundingClientRect();
