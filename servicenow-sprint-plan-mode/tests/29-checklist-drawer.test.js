@@ -2,7 +2,7 @@
 // flow, listing the items with checkboxes. A click saves that one item (one PATCH of "complete")
 // and the bar's count follows at once; a refused save puts the box back and says so. Esc or the
 // bar again closes it. Editing the list itself is left to the story ("Add, rename or reorder in the
-// story"). A card with no checklist shows a checklist-plus icon on hover that opens the story.
+// story"). A card with no checklist shows a checklist-plus icon on hover that opens the card the board's way.
 // ⚙ > Cards > Checklists off hides all of it and stops reading checklists.
 const { start } = require("./lib/harness");
 const { seedDb } = require("./lib/mock");
@@ -61,10 +61,11 @@ module.exports = async (check) => {
     const shown = await b.evaluate((s) => ({ vis: getComputedStyle(document.querySelector(`${s} .spm-sk-addck`)).visibility, label: document.querySelector(`${s} .spm-sk-addck`).getAttribute("aria-label") }), n2);
     check("no checklist: an add-checklist icon that shows on hover", hidden === "hidden" && shown.vis === "visible" && /Add a checklist/.test(shown.label), { hidden, shown });
     check("a card with a checklist has no add icon", await b.evaluate((s) => getComputedStyle(document.querySelector(`${s} .spm-sk-addck`)).display === "none", sel));
-    const forms0 = await b.evaluate(() => window.formsOpened);
+    const v0 = await b.evaluate(() => ({ q: window.quickViews, f: window.formsOpened }));
     await b.click(`${n2} .spm-sk-addck`);
-    await h.until(() => b.evaluate((f) => window.formsOpened === f + 1, forms0), 4000, "form").catch(() => {});
-    check("clicking it opens the story (where the checklist is added), not the card view", await b.evaluate((f) => window.formsOpened === f + 1 && window.quickViews === 0, forms0));
+    await h.until(() => b.evaluate((v) => window.quickViews === v.q + 1, v0), 4000, "card view").catch(() => {});
+    check("clicking it opens the card the board's way (its default view, where checklists are added), not the story form",
+      await b.evaluate((v) => window.quickViews === v.q + 1 && window.formsOpened === v.f, v0));
     // ⚙ > Cards > Checklists, off: no bar, no drawer, no add icon, no checkbox row; nothing more read
     await b.evaluate((s) => document.querySelector(`${s} .spm-sk-prog`).click(), sel);
     await h.wait(200);
