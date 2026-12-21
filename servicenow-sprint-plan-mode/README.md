@@ -4,7 +4,7 @@ A browser userscript (also packaged as an unpacked Chrome extension) that helps 
 
 > **IT and security reviewers:** start with [IT-REVIEW.md](IT-REVIEW.md). It's a review written from the point of view of an IT reviewer who is sceptical of userscripts and AI-written code, and it ends with the findings to address. A short summary of what the script touches is under [What it touches](#what-it-touches) below.
 
-Current version: **3.26.0**
+Current version: **3.27.0**
 
 ---
 
@@ -90,7 +90,7 @@ Tampermonkey checks the same link for updates, typically about once a day. To ge
 
 ### Check it's running
 
-Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.26.0 loaded in …`.
+Press **F12**, open **Console**, and look for `[Sprint Plan Mode] v3.27.0 loaded in …`.
 
 ---
 
@@ -121,6 +121,7 @@ Click **⚙** next to the Sprint Plan Mode button. Settings are saved in this br
 | | Enhancement on cards | on |
 | | Project on cards | on |
 | | Missing-field icons | on |
+| | Fields every story should have: Enhancement (E), Theme (T), Product (P); untick any, or add your own (field name, letter, label) | E, T, P |
 | | Copy to next sprint (⇥) | on |
 | **Board columns and swimlanes** | Point totals | on |
 | | Capacity rings on people | on |
@@ -154,7 +155,7 @@ Further options are in the `CFG` block at the top of `content.js`, or of the ins
 
 ## What it touches
 
-Verified against the v3.26.0 code; line numbers refer to `content.js`.
+Verified against the v3.27.0 code; line numbers refer to `content.js`.
 
 **Where it runs:** pages on `https://*.service-now.com/*` and `https://*.servicenowservices.com/*`, in all frames. It runs inside the page (`@grant none`, `"world": "MAIN"`) so it can use ServiceNow's own `g_form` API. It does nothing outside those addresses.
 
@@ -162,12 +163,12 @@ Verified against the v3.26.0 code; line numbers refer to `content.js`.
 
 | Table | Read | Written |
 | --- | --- | --- |
-| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip | `story_points` (board badge edit, line 1558); `work_notes` (only the fallback notes box, line 1225) |
-| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 776); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
+| `rm_story` | number, points, state, theme, product, enhancement (and its short description), project and sprint, for the cards and stories on screen. **On hover only** (Quiet / Metric rail): one story's `description`, for the title tooltip | `story_points` (board badge edit, line 1611); `work_notes` (only the fallback notes box, line 1276) |
+| `rm_sprint` | name, start and end dates, assignment group (to find the next sprint, line 827); on single-sprint boards, the board's current sprint record (once per sprint, refreshed every 5 minutes) for its capacity field | — |
 | `rm_enhancement` | number, short description | — |
 | `pm_project` (through the story's `project` field) | number, short description | — |
-| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1730). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
-| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1926). If refused, the boxes still show, unnamed | — |
+| `sys_journal_field` (**only with Card style Quiet or Metric rail**) | For the stories on the board: the **number** of work notes and the **date** of the newest, through the Aggregate API (`/api/now/stats/`); if that's refused, `element_id` and `sys_created_on` through the Table API. The refresh never asks for the notes' text (line 1789). **On hover only:** hovering (or focusing) a card's work-note pill reads that one story's **newest** work note (`value`, `sys_created_on`, `sys_created_by`, one row) to show it in a tooltip. It's kept in memory until the page is reloaded and shown as plain text. If that returns nothing (some roles can count journal entries but not read them), it reads the story's own `work_notes` field (display value) and shows its newest entry. If both are refused, the tooltip says so | — |
+| `checklist_item` (**only with Card style Quiet or Metric rail**, only for cards that show a checklist) | Each item's name, whether it's done, and its order, for the boxes' tooltips (line 1985). If refused, the boxes still show, unnamed | — |
 
 **Form changes** (State, Sprint, Points, and the Theme/Product/Enhancement/Project fills) are made with `g_form.setValue` and stay **unsaved** until you click ServiceNow's **Save** or **Update**. The script adds nothing to Work notes; ServiceNow's own history records each change and who saved it. Copy Story and Delete are ServiceNow's own actions, triggered by your click (or by ⇥, which you click).
 
@@ -175,7 +176,7 @@ Verified against the v3.26.0 code; line numbers refer to `content.js`.
 - **Local and session storage:** keys starting with `sn_spm_`. They hold the on/off setting, your settings, which stories were copied in the last 12 hours (story numbers and times), fields marked "not needed", the current step, and this tab's history. The history holds story numbers and actions only, never story text or notes (a work note is recorded by its length). The current step, in session storage, also holds the two stories' short descriptions to label the popups; it's cleared when the tab closes or after 30 minutes.
 - **Cookie:** one, `sn_spm_on` (`1` or `0`), which backs up the on/off setting. Like all cookies for the instance, it's sent to the ServiceNow instance with its requests. The `sn_spm_copied` cookie used before v3.8.0 is deleted on load (line 180).
 
-**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1606), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1580). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
+**Code characteristics:** no `eval` or `new Function`, and no `innerHTML` (all text is set with `textContent`). To open a story's form, ⇥ calls the board's own `openClassicFormDialog` function on the number link's Angular scope (line 1659), and only if the link's `ng-click` is exactly `openClassicFormDialog($event)` (line 1633). The attribute itself is never evaluated; since v3.9.1 there's no `$eval` in the code.
 
 **Updates:** the userscript's `@updateURL` points at this public GitHub repository, so anyone who can push to it can change the code users run. See [IT-REVIEW.md](IT-REVIEW.md) for how to remove that dependency.
 
@@ -183,9 +184,9 @@ Verified against the v3.26.0 code; line numbers refer to `content.js`.
 
 ## Safeguards
 
-- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2897).
+- **No automatic Copy Story by default** (`autoClickCopy: false`). When enabled, it auto-clicks at most once per minute (line 2956).
 - **12-hour copy guard:** a story copied in the last 12 hours asks before being copied again (line 35, `copyGuardMs`).
-- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2823).
+- **One copy per ⇥ click.** The hand-off between the board and the form expires after 20 seconds (line 2882).
 - **Older versions switched off:** if an older copy of the script (v1.0–v2.2, which could loop) is also installed, it's disabled and a red warning asks you to remove it (line 73).
 - **Never overwrites** a non-empty field on the original when filling from the copy.
 - **Turning the mode off** removes everything it added to forms and popups. Board badges, icons and totals stay; apart from the points edit, they're read-only.
@@ -232,7 +233,7 @@ The script reads the board's layout and the stories' own data, so it adapts to m
 - **Swimlanes by any field:** swimlane and cell totals do the same. The sprint total and capacity rings stay off on boards with swimlanes.
 - **Several sprints on one board** (columns by sprint, or a board not filtered to one sprint): detected from the stories' Sprint field, not the layout. The sprint total and capacity rings switch off, and ⚙ says why.
 - **The card fields a board shows** don't matter: the badges, icons and card styles read the story record. The Quiet and Metric rail styles hide the board's own field rows; teams that rely on them can stay on Board default.
-- **What needs adjusting for other teams:** what counts as done, doing and to do is decided by state names (`doneStates`, `toDoStates` and `notesNotExpected` in `CFG`), and the Enhancement, Theme and Product checks (`cardMissingFields`). A team with differently named states or fields needs these edited.
+- **What needs adjusting for other teams:** what counts as done, doing and to do is decided by state names (`doneStates`, `toDoStates` and `notesNotExpected` in `CFG`), A team with differently named states needs these edited. The fields checked for missing are chosen in ⚙ (**Fields every story should have**), so each team can tick the ones it requires and add its own.
 
 ---
 
@@ -250,6 +251,7 @@ Highlights only; see the repository's pull requests for details.
 
 | Version | Change |
 | --- | --- |
+| 3.27.0 | ⚙ Fields every story should have: tick which fields get a missing tag, add your own |
 | 3.26.0 | Health: problems shown on ⚙ and in its panel with Copy details; features isolated so one crash doesn't stop the others; missing story fields reported, not treated as empty; sprint total and rings off on boards showing several sprints |
 | 3.25.0 | Capacity rings on the people filter (done, doing, to do); the board's own person filter sets the totals' capacity |
 | 3.24.0 | Sprint and column totals measured against the team's pooled capacity (from the sprint record, or estimated); one person's capacity when filtered to one person; cards stay on the individual capacity |

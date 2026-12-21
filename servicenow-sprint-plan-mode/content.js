@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.26.0";
+  const VERSION = "3.27.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -217,7 +217,7 @@
     { section: "cards", key: "sizeBar", label: "Story size bar", hint: "Under the points: share of the sprint capacity", def: true },
     { section: "cards", key: "enhTitle", label: "Enhancement on cards", hint: "Its short description under the card title", def: true },
     { section: "cards", key: "projectOnCards", label: "Project on cards", hint: "The project's name under the Enhancement, on cards that have one", def: true },
-    { section: "cards", key: "missing", label: "Missing-field icons", hint: "E / T / P when Enhancement, Theme or Product is empty", def: true },
+    { section: "cards", key: "missing", label: "Missing-field icons", hint: "A red letter on cards where one of the fields below is empty", def: true },
     { section: "cards", key: "rollover", label: "Copy to next sprint (⇥)", hint: "In the card's top-right corner on hover, while Sprint Plan Mode is on", def: true },
     { section: "lanes", key: "totals", label: "Point totals", hint: "Columns, swimlanes, and each column in a swimlane", def: true },
     { section: "lanes", key: "capacityRings", label: "Capacity rings on people", hint: "On single-sprint boards: a ring around each person's avatar in the filter bar, filled with their points (done, doing, to do) against their capacity", def: true },
@@ -252,6 +252,15 @@
     settingsCache = null;   // re-derive the card style flags
   };
   const capacity = () => Math.max(1, Number(settings().capacity) || 80);
+  // Fields every story should have (red letter tags on cards where empty). Chosen in ⚙; the
+  // default is CFG.cardMissingFields. Only plain field names (letters, digits, underscores).
+  const FIELD_RE = /^[a-z][a-z0-9_]{0,79}$/i;
+  const allCardFields = () => {
+    const saved = settings().cardFields;
+    const list = Array.isArray(saved) ? saved : CFG.cardMissingFields.map((m) => ({ ...m, on: true, builtIn: true }));
+    return list.filter((m) => m && FIELD_RE.test(m.field || "") && String(m.icon || "").trim());
+  };
+  const cardFields = () => allCardFields().filter((m) => m.on !== false);
 
   // ---- UI helpers ----------------------------------------------------------
   // Styling follows ServiceNow's own look: Source Sans Pro, white cards, thin grey borders,
@@ -581,6 +590,47 @@
     dot.textContent = String(problems);
     gear.title = `Sprint Plan Mode: ${problems} problem${problems === 1 ? "" : "s"} on this page. Open ⚙ for details`;
   };
+  // ⚙ > Fields every story should have: tick the ones your team requires, add your own
+  const requiredFieldsBox = () => {
+    const box = el("div", "", "padding:2px 0 8px 24px");
+    box.className = "spm-required-fields";
+    const save = (list) => {
+      setSetting("cardFields", list.map(({ field, label, icon, on, builtIn }) => ({ field, label, icon, on, builtIn: !!builtIn })));
+      for (const k of Object.keys(cardInfo)) delete cardInfo[k];   // read the stories again with the new fields
+      absentFields.clear();
+      box.replaceWith(requiredFieldsBox());
+    };
+    const list = allCardFields();
+    box.append(el("div", "Fields every story should have", "font-weight:600"),
+      Object.assign(el("div", "A red letter shows on cards where one is empty. Use the field's name on the story table."), { className: "spm-hint" }));
+    list.forEach((m, i) => {
+      const row = el("label", "", "display:flex;align-items:center;gap:6px;padding:2px 0;cursor:pointer");
+      row.dataset.field = m.field;
+      const cb = el("input"); cb.type = "checkbox"; cb.checked = m.on !== false;
+      cb.addEventListener("change", () => { list[i] = { ...m, on: cb.checked }; save(list); });
+      const tag = el("span", m.icon, `display:inline-flex;align-items:center;justify-content:center;min-width:1.5em;height:1.5em;padding:0 .25em;` +
+        `border-radius:.3em;background:${C.red};color:#fff;font:700 10px ${FONT}`);
+      row.append(cb, tag, el("span", m.label || m.field), el("span", m.field, `color:${C.muted};font-size:11px`));
+      if (!m.builtIn) row.append(Object.assign(smallButton("✕", (e) => { e.preventDefault(); list.splice(i, 1); save(list); }), { title: `Remove ${m.label || m.field}` }));
+      box.append(row);
+    });
+    const add = el("div", "", "display:flex;gap:4px;align-items:center;margin-top:4px");
+    const inField = el("input", "", "width:7em;padding:2px 5px;font-size:12px"); inField.placeholder = "field, e.g. epic"; inField.className = "spm-input";
+    const inIcon = el("input", "", "width:3.2em;padding:2px 5px;font-size:12px"); inIcon.placeholder = "Ep"; inIcon.maxLength = 2; inIcon.className = "spm-input";
+    const inLabel = el("input", "", "width:6.5em;padding:2px 5px;font-size:12px"); inLabel.placeholder = "label, e.g. Epic"; inLabel.className = "spm-input";
+    const msg = el("div", "", `color:${C.red};font-size:11px`);
+    const addBtn = smallButton("Add", () => {
+      const field = inField.value.trim(), icon = inIcon.value.trim(), label = inLabel.value.trim() || field;
+      if (!FIELD_RE.test(field)) { msg.textContent = "Field: letters, digits and underscores only, starting with a letter."; return; }
+      if (!icon) { msg.textContent = "Give it a letter or two for the tag."; return; }
+      if (list.some((m) => m.field === field)) { msg.textContent = `"${field}" is already in the list.`; return; }
+      list.push({ field, label, icon, on: true });
+      save(list);
+    });
+    add.append(inField, inIcon, inLabel, addBtn);
+    box.append(add, msg);
+    return box;
+  };
   const healthSection = () => {
     const list = healthList();
     const box = el("div", "", "padding:6px 0 4px;border-top:2px solid #c9d1d8");
@@ -661,6 +711,7 @@
       row.append(cb, txt);
       panel.appendChild(row);
       if (d.key === "sizeBar") panel.appendChild(capRow());
+      if (d.key === "missing") panel.appendChild(requiredFieldsBox());
     }
     panel.appendChild(Object.assign(el("div", "Saved in this browser for this ServiceNow instance."), { className: "spm-hint" }));
     document.body.appendChild(panel);
@@ -1462,6 +1513,7 @@
   };
 
   const absentFields = new Set();
+  let cardFieldsSig = null;
   const FIELD_USE = { story_points: "points badges and all point totals", state: "done/doing/to-do colours, finished-story checks",
     assigned_to: "capacity rings and the one-person capacity", sprint: "the sprint total's capacity and the several-sprints check",
     enhancement: "the E icon", theme: "the T icon", product: "the P icon", project: "the Project line" };
@@ -1469,7 +1521,7 @@
     if (cardFetching || !nums.length) return;
     cardFetching = true;
     cardFetchAt = Date.now();
-    const extra = CFG.cardMissingFields.map((m) => m.field).join(",");
+    const extra = cardFields().map((m) => m.field).join(",");
     const chunks = [];
     for (let k = 0; k < nums.length; k += 150) chunks.push(nums.slice(k, k + 150));
     chunks.reduce((prev, chunk) => prev.then(() => {
@@ -1481,18 +1533,19 @@
           // A field that comes back on no row at all was renamed, removed, or isn't readable for this
           // user: say so, and don't treat it as empty (that would flag every card as missing it)
           if (rows && rows.length) {
-            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...CFG.cardMissingFields.map((m) => m.field), "project"]) {
+            for (const f of ["story_points", "state", CFG.sprintField, "assigned_to", ...cardFields().map((m) => m.field), "project"]) {
               if (absentFields.has(f) || rows.some((r) => f in r)) continue;
               absentFields.add(f);
+              const own = cardFields().find((m) => m.field === f);
               warnOnce(`field-${f}`, `The story field "${f}" isn't returned (renamed, removed, or not readable for you?), so what depends on it is left off: ` +
-                (FIELD_USE[f] || "its icons and totals"));
+                (FIELD_USE[f] || (own ? `the ${own.icon} tag (${own.label}); check the name in ⚙ > Fields every story should have` : "its icons and totals")));
             }
           }
           for (const r of rows || []) {
             const v = (f) => (r[f] && typeof r[f] === "object" ? r[f].value : r[f]) || "";
             const d = (f) => (r[f] && typeof r[f] === "object" ? r[f].display_value : r[f]) || "";
             cardInfo[v("number")] = { id: v("sys_id"), points: v("story_points"), state: v("state"), stateLabel: d("state"),
-              empty: CFG.cardMissingFields.filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
+              empty: cardFields().filter((m) => !absentFields.has(m.field) && !String(v(m.field)).trim()).map((m) => m.field),
               enhancement: d("enhancement"), enhancementText: d("enhancement.short_description") || v("enhancement.short_description"),
               project: d("project"), projectText: d("project.short_description") || v("project.short_description") || (v("project") ? d("project") : ""),
               sprint: v(CFG.sprintField), sprintLabel: d(CFG.sprintField), assignee: v("assigned_to"), assigneeName: d("assigned_to") };
@@ -1632,6 +1685,12 @@
   const boardCards = () => {
     if (!CFG.boardCards || !document.body || !isBoardFrame()) return;
     ensureStyles();
+    // the fields to check changed (⚙ in the top frame): read the stories again with the new list
+    const sig = cardFields().map((m) => m.field).join(",");
+    if (sig !== cardFieldsSig) {
+      if (cardFieldsSig !== null) { for (const k of Object.keys(cardInfo)) delete cardInfo[k]; absentFields.clear(); cardFetchAt = 0; }
+      cardFieldsSig = sig;
+    }
     const cards = findCards();
     if (cards.length && !cards.some((c) => c.card.matches("li.vtb-card"))) {
       warnOnce("cards", "Board cards aren't li.vtb-card any more; badges, icons and subheaders may be placed wrongly");
@@ -1698,7 +1757,7 @@
 
   // Missing-field icons (fields marked "not needed" for this story are left out)
   const missingList = (num, info) => (CFG.noRolloverStates.test(info.stateLabel || "") || !settings().missing ? []
-    : CFG.cardMissingFields.filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
+    : cardFields().filter((m) => (info.empty || []).includes(m.field) && !isDismissed(num, m.field)));
   const renderMissing = (miss, num, info) => {
     if (!miss) return;
     const list = missingList(num, info);
