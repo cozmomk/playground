@@ -167,7 +167,45 @@ function boardPage(db) {
     const m = document.querySelector('.modal');
     document.addEventListener('focusin', (e) => { if (document.querySelector('.modal') && !m.contains(e.target)) m.focus(); });
   }
-  document.querySelectorAll('li.vtb-card').forEach((c) => jQuery(c).on('click', () => { window.quickViews++; }));
+  // The board's own card view (its "default view"), as captured from the live board: header with the
+  // STRY link, title, description, the activity stream (work notes and field changes mixed) and the
+  // side panel. Opened on a card click only when a test sets window.cardDetailsOn.
+  function openCardDetails(n, title) {
+    if (document.querySelector('.vtb-card-details-modal')) return;
+    const note = (who, when, text) => '<li class="h-card h-card_md h-card_comments"><div role="group" aria-label="Stream Entry ' + who + ' ' + when + '">' +
+      '<div class="sn-card-component sn-card-component_first sn-card-component_meta"><span class="sn-card-component-createdby">' + who + '</span></div>' +
+      '<div class="sn-card-component sn-card-component_first sn-card-component_meta"><span class="sn-card-component-time"><span>Work notes</span><div class="date-calendar">' + when + '</div></span></div>' +
+      '<div class="sn-card-component sn-card-component_summary"><span class="sn-widget-textblock-body">' + text + '</span></div><div class="sn-card-component_accent-bar"></div></div></li>';
+    const change = (who, when, rows) => '<li class="h-card h-card_md h-card_comments"><div role="group" aria-label="Stream Entry ' + who + ' ' + when + '">' +
+      '<div class="sn-card-component sn-card-component_first sn-card-component_meta"><span class="sn-card-component-createdby">' + who + '</span></div>' +
+      '<div class="sn-card-component sn-card-component_first sn-card-component_meta"><span class="sn-card-component-time"><span>Field changes</span><div class="date-calendar">' + when + '</div></span></div>' +
+      '<div class="sn-card-component sn-card-component_records"><div class="sn-widget"><ul class="sn-widget-list sn-widget-list-table">' +
+      rows.map(([f, v]) => '<li><span class="sn-widget-list-table-cell">' + f + '</span><span class="sn-widget-list-table-cell"><span class="sn-stream-bound-value">' + v + '</span></span></li>').join('') +
+      '</ul></div></div><div class="sn-card-component_accent-bar"></div></div></li>';
+    const d = document.createElement('div');
+    d.innerHTML = '<div class="vtb-card-details-modal modal in" role="dialog" name="vtb_card_details" aria-label="Card details: ' + title + '" style="position:fixed;inset:0;z-index:1050;overflow:auto">' +
+      '<div class="vtb-card-details modal-dialog modal-lg card-modal card-details" style="width:900px;margin:30px auto"><div class="modal-content" style="background:#fff;display:block">' +
+      '<header class="modal-header" style="padding:12px 16px;border-bottom:1px solid #ddd"><button class="btn btn-icon close icon-cross" aria-label="Close">×</button>' +
+      '<div class="btn-group vtb-card-details-swap-btn-group"><button class="btn btn-default icon-chevron-up"></button><button class="btn btn-default icon-chevron-down"></button></div>' +
+      '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
+      '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
+      '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
+      '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)"></textarea>' +
+      '<div class="sn-controls"><button class="btn btn-default activity-submit">Post</button></div></div></form></div><div class="record-inputs-pad"></div>' +
+      '<div><div><ul class="h-card-wrapper activities-form">' +
+      note('Kim Kay', '12-17-2026 14:30:04', 'Met with stakeholders, got sign-off') +
+      change('Kim Kay', '12-14-2026 09:00:00', [['Sprint', 'BA 2026-12-14'], ['State', 'Work in progress']]) +
+      note('Ann Lee', '12-01-2026 10:00:00', 'Waiting on the vendor quote') +
+      change('Kim Kay', '11-30-2026 08:00:00', [['Sprint', 'BA 2026-11-30']]) +
+      change('Kim Kay', '11-02-2026 08:00:00', [['Assigned to', 'Kim Kay'], ['State', 'Ready'], ['Short description', title]]) +
+      '</ul><div></div></div></div></div></div></div>' +
+      '<div class="sn-aside-wrapper" style="width:320px;border-left:1px solid #ddd"><div class="sn-navhub"><button id="checklist-view" class="btn btn-icon icon-checkbox-checked" aria-label="Checklist"></button></div></div>' +
+      '</div></div></div></div>';
+    document.querySelector('.sn-vtb').appendChild(d.firstChild);
+  }
+  window.openCardDetails = openCardDetails;
+  document.querySelectorAll('li.vtb-card').forEach((c) => jQuery(c).on('click', () => { window.quickViews++;
+    if (window.cardDetailsOn) openCardDetails(c.id.replace('_id', ''), c.getAttribute('aria-label') || ''); }));
   document.querySelectorAll('a.open-record-button').forEach((a) => jQuery(a).on('click', (e) => {
     if (e.originalEvent && !e.originalEvent.isTrusted) return;   // a simulated click doesn't open the form
     e.preventDefault(); e.stopPropagation(); openStory(a.textContent.trim()); }));

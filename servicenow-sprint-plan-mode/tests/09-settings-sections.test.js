@@ -13,11 +13,11 @@ module.exports = async (check) => {
     await h.page.click("#sn-spm-gear");
     await h.until(() => h.page.evaluate(() => !!document.getElementById("sn-spm-settings")), 3000, "panel");
     const tabs = await h.page.evaluate(() => [...document.querySelectorAll("#sn-spm-settings .spm-tab")].map((t) => t.textContent));
-    check("three tabs: Cards, Totals, Rollover", tabs.join() === "Cards,Totals,Rollover", tabs);
+    check("four tabs: Cards, Totals, Card view, Rollover", tabs.join() === "Cards,Totals,Card view,Rollover", tabs);
     const want = { cards: ["cardStyle", "points", "sizeBar", "enhTitle", "projectOnCards", "checklists", "rollover", "wrapTitle", "wrapNote", "ageColors", "missing"],
-      totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], rollover: ["sideBySide", "condensed"] };
+      totals: ["totals", "sprintTotal", "capacityRings", "capacity", "teamCapacity"], view: ["cvFacts", "cvSplit"], rollover: ["sideBySide", "condensed"] };
     const got = {};
-    for (const id of ["cards", "totals", "rollover"]) {
+    for (const id of ["cards", "totals", "view", "rollover"]) {
       await h.page.click(`#sn-spm-settings .spm-tab[data-tab='${id}']`);
       got[id] = await keysOf(h);
     }
