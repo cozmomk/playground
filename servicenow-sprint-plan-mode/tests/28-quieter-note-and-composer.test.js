@@ -27,6 +27,26 @@ module.exports = async (check) => {
       look.chip !== "rgba(0, 0, 0, 0)" && /^(rgba|color)/.test(look.chip) && look.iconShown === "visible", look);
     check("the note text is lighter than the card text", look.textAlpha < 0.8, look);
 
+    // A calm type scale: the number, the clock and the note's age chip the same small size; the
+    // two age chips the same shape; the title larger
+    const scale = await b.evaluate(() => { const c = document.getElementById("STRY0000002_id"), fs = (sel) => { const e = c.querySelector(sel); return e ? parseFloat(getComputedStyle(e).fontSize) : null; };
+      const chip = c.querySelector(".spm-sk-noterow .spm-sk-chip"), step = c.querySelector(".spm-sk-step");
+      return { num: fs(".spm-sk-num"), step: fs(".spm-sk-step"), chip: fs(".spm-sk-noterow .spm-sk-chip"), title: fs(".sn-card-component_headline"), note: fs(".spm-sk-noterow"),
+        sameShape: !!step && step.textContent !== "" ? getComputedStyle(step).borderTopLeftRadius === getComputedStyle(chip).borderTopLeftRadius && Math.abs(step.getBoundingClientRect().height - chip.getBoundingClientRect().height) < 1.5 : "no clock" }; });
+    check("type scale: number, clock and age chip small and equal; note 12px; title 15px; the two chips the same shape", scale.chip === 11 && scale.num === 11.5 && scale.note === 12 && scale.title === 15 &&
+      (scale.sameShape === true || scale.sameShape === "no clock"), scale);
+
+    // ⚙ Highlight overdue ages, off: the due chip stays grey
+    await h.page.click("#sn-spm-gear");
+    await h.page.click("#sn-spm-settings .spm-tab[data-tab='cards']");
+    await h.page.click("#sn-spm-settings [data-key='ageColors']");
+    await h.until(() => b.evaluate(() => document.getElementById("STRY0000002_id").classList.contains("spm-flat-ages")), 4000, "flat").catch(() => {});
+    const flat = await b.evaluate(() => { const r = document.querySelector("[id='STRY0000002_id'] .spm-sk-noterow"); return { cls: r.closest("li").classList.contains("spm-flat-ages"), due: r.classList.contains("spm-sk-due"), chip: getComputedStyle(r.querySelector(".spm-sk-chip")).backgroundColor }; });
+    check("Highlight overdue ages off: the overdue chip is grey, like a calm one", flat.cls && flat.due && flat.chip !== look.chip && /^(rgba|color)/.test(flat.chip), { flat, before: look.chip });
+    await h.page.click("#sn-spm-settings [data-key='ageColors']");
+    await h.page.click("#sn-spm-gear");
+    await h.until(() => b.evaluate(() => !document.getElementById("STRY0000002_id").classList.contains("spm-flat-ages")), 4000, "colours back").catch(() => {});
+
     // Click the speech bubble: a box to write in opens under the line; nothing opens the story
     const sel = "[id='STRY0000001_id']";
     await b.hover(`${sel} .spm-sk-noterow`);

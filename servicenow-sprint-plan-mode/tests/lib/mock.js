@@ -19,7 +19,8 @@ const SPRINTS = {
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
-const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout", phase: "Executing", manager: "Dana Ortiz", work_start: "2026-03-02 08:00:00", created: "2026-01-15 10:00:00" } };
+const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout", phase: "Executing", manager: "Dana Ortiz", work_start: "2026-03-02 08:00:00", created: "2026-01-15 10:00:00",
+  state: "Work in Progress", status: "Green", end_date: "2026-12-31 16:00:00" } };
 
 function seedDb() {
   return {
@@ -270,7 +271,8 @@ function attach(page, db, log) {
       if (/^project\./.test(u.searchParams.get("sysparm_fields") || "")) {   // the Project folder's hover, through the story's Project field
         log.projects = (log.projects || []).concat(n);
         const pr = PROJECTS[db[n].project] || {};
-        return json({ "project.phase": allField(pr.phase ? "3" : "", pr.phase), "project.project_manager": allField(pr.manager ? "U9" : "", pr.manager),
+        return json({ "project.state": allField(pr.state ? "2" : "", pr.state), "project.status": allField(pr.status ? "green" : "", pr.status),
+          "project.end_date": allField(pr.end_date || ""), "project.phase": allField(pr.phase ? "3" : "", pr.phase), "project.project_manager": allField(pr.manager ? "U9" : "", pr.manager),
           "project.work_start": allField(pr.work_start || ""), "project.start_date": allField(""), "project.sys_created_on": allField(pr.created || "") });
       }
       if ((u.searchParams.get("sysparm_fields") || "") === "description") {   // the title tooltip's Description

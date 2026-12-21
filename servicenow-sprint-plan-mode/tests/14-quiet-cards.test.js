@@ -65,9 +65,14 @@ module.exports = async (check) => {
       q.proj.color === "rgb(21, 101, 192)" && q.proj.noText && q.proj.label === "Project: Field Tools Rollout" && !q.proj.others, q.proj);
     await b.hover("[id='STRY0000001_id'] .spm-sk-projicon");
     await h.until(() => b.evaluate(() => /Dana Ortiz/.test(document.querySelector(".spm-note-tip")?.textContent || "")), 3000, "project tip").catch(() => {});
-    const ptip = (await b.evaluate(() => document.querySelector(".spm-note-tip")?.innerText || "")).trim().split("\n").map((l) => l.trim());
-    check("hovering the folder shows the Project: name, number and phase, project manager, how long ago it started", ptip[0] === "Field Tools Rollout" &&
-      ptip[1] === "PRJ0001001 · Phase: Executing" && ptip[2] === "Project manager: Dana Ortiz" && /^Started .*2026 \(\d+ (days|months) ago\)$/.test(ptip[3]) && /click to open/.test(ptip[4]), ptip);
+    const ptipAll = await b.evaluate(() => { const t = document.querySelector(".spm-note-tip"), d = t && t.querySelector(".spm-proj-dot");
+      return { lines: [...(t ? t.children : [])].map((e) => (e.querySelector(":scope > span:last-child") && e.querySelector(".spm-proj-dot") ? e.lastChild.textContent : e.textContent).trim()),
+        dot: d && getComputedStyle(d).backgroundColor, sr: (t.querySelector(".spm-visually-hidden") || {}).textContent }; });
+    const ptip = ptipAll.lines;
+    check("hovering the folder shows the Project: name, number and phase, state, project manager, start, planned end", ptip[0] === "Field Tools Rollout" &&
+      ptip[1] === "PRJ0001001 · Phase: Executing" && ptip[2] === "State: Work in Progress" && ptip[3] === "Project manager: Dana Ortiz" &&
+      /^Started .*2026 \(\d+ (days|months) ago\)$/.test(ptip[4]) && /^Planned end: .*2026$/.test(ptip[5]) && /click to open/.test(ptip[6]), ptip);
+    check("the status (Green) as a green dot before the name, and as words for screen readers", ptipAll.dot === "rgb(46, 125, 50)" && /Status Green/.test(ptipAll.sr || ""), ptipAll);
     check("the details are read once, through the story's Project field", (h.log.projects || []).join() === "STRY0000001", h.log.projects);
     await h.page.mouse.move(0, 0);
     await b.hover("[id='STRY0000001_id'] .spm-sk-projicon");
