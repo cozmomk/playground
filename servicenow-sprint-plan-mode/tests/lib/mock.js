@@ -103,7 +103,7 @@ function boardPage(db) {
     style="${r.hidden ? "display:none;" : ""}list-style:none;background:#fff;color:#333;margin:6px;padding:8px;font:14px Arial;overflow:hidden">
     <h3 class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden">Card: ${esc(r.sd)}</h3>
     <div class="vtb-card-component-wrapper clearfix" style="float:left;width:100%">
-      <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold">${esc(r.sd)}</div></div>
+      <div class="vtb-card-header-wrapper"><div class="sn-card-component sn-card-component_headline" style="font-weight:bold" title="${esc(r.sd)}" data-original-title="${esc(r.sd)}">${esc(r.sd)}</div></div>
       ${r.labels ? `<div class="sn-card-component sn-card-component_labels" style="display:flex;align-items:center">${r.labels.map(([n, bg, bd]) =>
         `<div class="sn-card-component-label sn-tooltip-basic" aria-label="${esc(n)}" data-original-title="${esc(n)}" style="width:10px;height:10px;border-radius:50%;margin-right:3px;border:1px solid;background-color: ${bg}; border-color: ${bd};"></div>`).join("")}</div>` : ""}
       <div class="sn-card-component sn-card-component_summary">Description of ${esc(r.sd)}</div>${r.checklist ? `
@@ -220,6 +220,10 @@ function attach(page, db, log) {
         if (body.story_points !== undefined) db[n].pts = body.story_points;
         if (body.work_notes) (db[n].notes = db[n].notes || []).push(body.work_notes);
         return json({});
+      }
+      if ((u.searchParams.get("sysparm_fields") || "") === "description") {   // the title tooltip's Description
+        log.descriptions.push(n);
+        return json({ description: db[n].desc !== undefined ? db[n].desc : `Description of ${db[n].sd}.\nSecond paragraph of the description.` });
       }
       if ((u.searchParams.get("sysparm_fields") || "") === "work_notes") {   // journal history, as the Table API shows it
         log.journal.push({ path: p, query: "", fields: "work_notes" });

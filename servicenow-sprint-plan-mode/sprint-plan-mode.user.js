@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         ServiceNow Sprint Plan Mode
 // @namespace    https://github.com/cozmomk/playground
-// @version      3.20.0
+// @version      3.21.0
 // @description  Copy Story -> close copy -> roll original to next sprint, on ServiceNow Visual Task Boards
 // @match        https://*.service-now.com/*
 // @match        https://*.servicenowservices.com/*
@@ -35,7 +35,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.20.0";
+  const VERSION = "3.21.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -1750,6 +1750,52 @@
     el.addEventListener("mousedown", () => hideNoteTip());
   };
   addEventListener("scroll", () => hideNoteTip(), true);
+
+  // Title tooltip (Quiet / Metric rail): the story's title and its Description. The Description is
+  // read when you hover, for that one story, and kept until the page reloads; plain text only.
+  const descInfo = {};   // story sys_id -> { text } | { error }
+  const showTitleTip = (anchor, num) => {
+    const info = cardInfo[num];
+    const id = info && info.id;
+    const title = (anchor.textContent || "").trim();
+    const tip = openTip(anchor);
+    const fill = (d) => {
+      if (!noteTip || noteTipFor !== anchor) return;
+      const body = mk(document, "div", "", "margin-top:3px");
+      if (!d) body.textContent = "Loading the description…";
+      else if (d.error) body.textContent = `Couldn't read the description (${d.error}).`;
+      else body.textContent = d.text ? (d.text.length > 700 ? d.text.slice(0, 700).trimEnd() + "…" : d.text) : "(no description)";
+      if (d && !d.text) body.style.color = C.muted;
+      tip.replaceChildren(mk(document, "div", title, "font-weight:600"), body,
+        mk(document, "div", `${num} · click to open`, "margin-top:4px;color:" + C.muted));
+      placeTip(anchor);
+    };
+    if (!id || !/^\w+$/.test(id)) { fill({ text: "" }); return; }
+    if (descInfo[id]) { fill(descInfo[id]); return; }
+    fill(null);
+    api(`/api/now/table/${CFG.table}/${id}?sysparm_fields=description&sysparm_exclude_reference_link=true`)
+      .then((r) => { descInfo[id] = { text: plainNote(r && r.description) }; fill(descInfo[id]); })
+      .catch((err) => { descInfo[id] = { error: err.message }; fill(descInfo[id]); });
+  };
+  // The board's own title tooltip is set aside while the card is restyled (two tooltips at once
+  // otherwise) and put back when the board default style returns
+  const TITLE_ATTRS = [["title", "spmTitle"], ["data-original-title", "spmOrigTitle"]];
+  const titleTooltip = (card, headline, num) => {
+    for (const [attr, key] of TITLE_ATTRS) {
+      const v = headline.getAttribute(attr);
+      if (v) { headline.dataset[key] = v; headline.setAttribute(attr, ""); }
+    }
+    if (headline.dataset.spmTip === INSTANCE) return;
+    headline.dataset.spmTip = INSTANCE;
+    headline.addEventListener("mouseenter", () => { if (card.classList.contains("spm-quiet")) showTitleTip(headline, num); });
+    headline.addEventListener("mouseleave", () => hideNoteTip(headline));
+    headline.addEventListener("mousedown", () => hideNoteTip());
+  };
+  const restoreTitleTooltip = (card) => {
+    for (const h of card.querySelectorAll(".sn-card-component_headline")) {
+      for (const [attr, key] of TITLE_ATTRS) if (h.dataset[key]) { h.setAttribute(attr, h.dataset[key]); delete h.dataset[key]; }
+    }
+  };
   const showNoteTip = (anchor, num) => {
     const info = cardInfo[num];
     const id = info && info.id;
@@ -1831,6 +1877,7 @@
     if (!card.classList.contains("spm-sketch")) return;
     card.classList.remove("spm-sketch", "spm-sk-avatar", "spm-sk-tabbed", "spm-quiet", "spm-metric");
     card.querySelectorAll(SK_NODES).forEach((n) => n.remove());
+    restoreTitleTooltip(card);
   };
   // Dark or white text, whichever reads better on a label's colour
   const inkOn = (color) => {
@@ -1849,6 +1896,7 @@
     if (getComputedStyle(card).position === "static") card.classList.add("spm-pos");
 
     const quiet = !!settings().quietCards;
+    if (!quiet) restoreTitleTooltip(card);
     // Quiet style: a top line with the #number on the left and the labels on the right, right above
     // the title, in the card's own flow (no extra room added at the top of the card)
     const head = card.querySelector(".vtb-card-header-wrapper");
@@ -1856,6 +1904,7 @@
     const tops = card.querySelectorAll(".spm-sk-top");
     for (let k = 1; k < tops.length; k++) tops[k].remove();
     let top = tops[0] || null;
+    if (quiet && headline) titleTooltip(card, headline, num);
     if (!quiet || !head) top?.remove();
     else {
       if (!top) {
