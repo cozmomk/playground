@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.34.0";
+  const VERSION = "3.34.1";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -2192,12 +2192,17 @@
         return out;
       }),
     history: (chunk) => api(`/api/now/table/sys_history_set?sysparm_query=${encodeURIComponent(`table=${CFG.table}^idIN${chunk.join(",")}`)}` +
-      `&sysparm_fields=sys_id,id&sysparm_limit=${chunk.length * 3}`)
+      `&sysparm_fields=sys_id,id&sysparm_exclude_reference_link=true&sysparm_limit=${chunk.length * 3}`)
       .then((sets) => {
-        if (!(sets || []).length && Object.keys(stateDates).length === 0) throw new Error("no rows (not readable?)");
+        // An empty answer isn't a refusal (that's an HTTP error): those stories just have no history
+        // kept yet, and show their age
         const out = {}, bySet = {};
+        const val = (x) => (x && typeof x === "object" ? x.value : x) || "";   // a link object on some instances
         for (const id of chunk) out[id] = null;   // no history kept for it yet: not known
-        for (const st of sets || []) if (st.id in out && /^\w+$/.test(st.sys_id || "")) { out[st.id] = 0; bySet[st.sys_id] = st.id; }
+        for (const st of sets || []) {
+          const id = val(st.id), sid = val(st.sys_id);
+          if (id in out && /^\w+$/.test(sid)) { out[id] = 0; bySet[sid] = id; }
+        }
         const setIds = Object.keys(bySet);
         if (!setIds.length) return out;
         return api(`/api/now/table/sys_history_line?sysparm_query=${encodeURIComponent(`setIN${setIds.join(",")}^field=state`)}` +

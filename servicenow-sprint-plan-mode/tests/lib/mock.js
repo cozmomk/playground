@@ -240,7 +240,10 @@ function attach(page, db, log) {
       if (db.historyDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
       if (p.endsWith("sys_history_set")) {
         const ids = (((/idIN([^^]*)/.exec(q)) || [])[1] || "").split(",");
-        return json(ids.filter((id) => { const r = db[id.replace("_id", "")]; return r && !r.noHistory; }).map((id) => ({ sys_id: "set_" + id.replace("_id", ""), id })));
+        // as the live instance does: the story's id comes back as a link object unless links are excluded
+        const linked = u.searchParams.get("sysparm_exclude_reference_link") !== "true";
+        return json(ids.filter((id) => { const r = db[id.replace("_id", "")]; return r && !r.noHistory; })
+          .map((id) => ({ sys_id: "set_" + id.replace("_id", ""), id: linked ? { link: "https://x/api/now/table/rm_story/" + id, value: id } : id })));
       }
       const sets = (((/setIN([^^]*)/.exec(q)) || [])[1] || "").split(",");
       return json(sets.flatMap((sid) => { const r = db[sid.replace("set_", "")]; return r && r.stepDays !== undefined && /field=state/.test(q) ?
