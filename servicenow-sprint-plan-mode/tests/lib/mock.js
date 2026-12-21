@@ -19,7 +19,7 @@ const SPRINTS = {
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
-const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Kahua Project Delivery" } };
+const PROJECTS = { PR1: { number: "PRJ0001001", short_description: "Field Tools Rollout" } };
 
 function seedDb() {
   return {

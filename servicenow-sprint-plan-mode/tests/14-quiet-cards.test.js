@@ -58,7 +58,7 @@ module.exports = async (check) => {
       const range = document.createRange(); range.selectNodeContents(btn); const t = range.getBoundingClientRect();
       return { dx: Math.round((t.left + t.right) / 2 - (r.left + r.width * 2 / 3)), dy: Math.round((t.top + t.bottom) / 2 - (r.top + r.height / 3)) }; });
     check("⇥ centred in its corner triangle", Math.abs(g.dx) <= 3 && Math.abs(g.dy) <= 3, g);
-    check("Project on its own line under the Enhancement: blue, with a folder icon, inside the card", q.proj.text === "Kahua Project Delivery" && q.proj.below &&
+    check("Project on its own line under the Enhancement: blue, with a folder icon, inside the card", q.proj.text === "Field Tools Rollout" && q.proj.below &&
       q.proj.inside && q.proj.color === "rgb(21, 101, 192)" && q.proj.icon && /^Project/.test(q.proj.tip), q.proj);
     // Narrow card: the Project line still shows, cut short with "…" (v3.17.0 pushed it off the edge)
     const narrow = await b.evaluate(async () => { const c = document.getElementById("STRY0000001_id"); c.style.width = "110px";
