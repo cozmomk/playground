@@ -48,6 +48,8 @@ module.exports = async (check) => {
       (await B().evaluate(() => document.querySelectorAll(".spm-pl-title").length + document.querySelectorAll("#sn-spm-plan textarea").length)) === 2);
     check("the copy's points are ready to type over", await B().evaluate(() => document.activeElement.getAttribute("aria-label")) === "Points, work completed");
     check("nothing is written by opening it", writes() === 0);
+    const bar = () => B().evaluate(() => { const t = document.querySelector(".spm-pl-track"); return t && `${document.querySelector(".spm-pl-bar").innerText.trim()} | ${t.getAttribute("aria-valuenow")}% | ${Math.round(parseFloat(document.querySelector(".spm-pl-fill").style.width))}%`; });
+    check("the bar: points still active in this sprint, of all its points shown on the board", (await bar()) === "16 points still active | 11% | 11%", await bar());
     const say = () => text(".spm-pl-say");
     check("it says what Submit will do", (await say()) === "BA 2026-10-05 gets credit for 8 points, on a new Complete story. This story continues in BA 2026-10-19 with 8 points.", await say());
     const parts = await B().evaluate(() => [...document.querySelectorAll(".spm-pl-parts > *")].map((n) => n.classList.contains("spm-pl-to") ? n.textContent : n.querySelector("b").innerText));
@@ -125,12 +127,14 @@ module.exports = async (check) => {
       JSON.stringify({ short_description: "Worked on, renamed", state: "3", story_points: "4", sprint: "S1", work_notes: "Half of it is done" }), copy);
     check("the story moves last, with only what changed", h.log.patches.length === 3 && last.n === "STRY0000011" && JSON.stringify(last.body) === '{"story_points":"5","sprint":"S2"}', last);
     check("a story not started defaults to No progress, with no completed copy", (await B().evaluate(() => document.querySelector("[name='spm-plan-mode']:checked").value)) === "move" && !(await has(".spm-pl-card")));
+    check("the bar moves on: 8 points left the sprint, 4 of them completed", (await bar()) === "8 points still active | 43% | 43%", await bar());
     check("the last save is confirmed, with links", /✓ 4 points completed \(STRY0009000\)\. STRY0000011 → BA 2026-10-19/.test(await text(".spm-pl-last")), await text(".spm-pl-last"));
 
     await B().selectOption("#sn-spm-plan [aria-label='Sprint, this story']", "S3");
     await B().click(".spm-pl-go");
     await onStory("Also worked on");
     check("the other saves don't", (await B().evaluate(() => window.fw.length)) === 1);
+    check("moved points leave the bar too", (await bar()) === "5 points still active | 55% | 55%", await bar());
     check("No progress: further out, and nothing new is made", h.log.creates.length === 1 && h.log.patches[3].n === "STRY0000012" && JSON.stringify(h.log.patches[3].body) === '{"sprint":"S3"}', h.log.patches[3]);
 
     check("the last story's button says it finishes", (await text(".spm-pl-go")) === "Submit and finish", await text(".spm-pl-go"));
@@ -237,6 +241,7 @@ module.exports = async (check) => {
     await B().fill("[data-note='copyNote']", "for the copy");
     await B().click(".spm-pl-go");
     await h.until(async () => /All 1 planned, 1 point recorded as completed/.test(await text()), 5000, "summary");
+    check("the bar is full once no points are left active", (await bar()) === "✓ No points left active | 100% | 100%", await bar());
     const [lc, lo] = h.log.patches.slice(-2);
     check("each comment goes to its own story", lc.body.work_notes === "for the copy" && lc.body.state === "3" && !("work_notes" in lo.body), { lc, lo });
     await B().click(".spm-pl-go");
