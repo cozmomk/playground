@@ -18,7 +18,7 @@
   // Page window: plain `window` in the extension; `unsafeWindow` if a
   // userscript manager sandboxes the script.
   const W = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
-  const VERSION = "3.53.0";
+  const VERSION = "3.54.0";
   const prior = W.__snSprintPlanLoaded;  // set by any v2.x copy that ran first in this frame
   if (prior === VERSION) return;          // same version twice (extension + userscript): run once
   W.__snSprintPlanLoaded = VERSION;       // makes older v2.x copies that load after us exit
@@ -5070,10 +5070,12 @@
     const rows = await api(`/api/now/table/rm_sprint?sysparm_query=${encodeURIComponent(q)}&sysparm_fields=sys_id,short_description&sysparm_limit=12`);
     return (rows || []).map((r) => ({ id: r.sys_id, name: r.short_description }));
   };
-  const planLoadRec = async (num) => {
-    const rec = await api(`/api/now/table/${CFG.table}/${plan.info[num].id}?sysparm_display_value=all&sysparm_exclude_reference_link=true`);
+  // links: also what its linked records are called, for the fields' names and hovers (nice to have: a refusal shows ServiceNow's own display value)
+  const planLoadRec = async (num, links) => {
+    const url = `/api/now/table/${CFG.table}/${plan.info[num].id}?sysparm_display_value=all&sysparm_exclude_reference_link=true`;
+    const [rec, names] = await Promise.all([api(url), links ? api(`${url}&sysparm_fields=${UV_LINK_FIELDS.join(",")}`).catch(() => null) : null]);
     if (!rec || !uvVal(rec.number)) throw new Error("the story didn't come back");
-    return rec;
+    return { ...names, ...rec };
   };
   const planClosed = () => {
     const ch = Array.isArray(uvChoices.state) ? uvChoices.state : [];
@@ -5140,7 +5142,7 @@
       // someone else changed it since it was read: show that, and let the next Submit go ahead
       const fresh = await planLoadRec(num);
       if (uvVal(fresh.sys_mod_count) !== d.mod) {
-        plan.recs[num] = fresh;
+        plan.recs[num] = await planLoadRec(num, true);
         say("This story was changed by someone while it was open here. Nothing was saved. The latest values are loaded and your comment is kept: check them, then submit again.", true);
         return;
       }
@@ -5182,7 +5184,7 @@
     planDraw(true);
     const want = [plan.queue[plan.at], plan.queue[plan.at + 1]].filter((n) => n && !plan.recs[n]);   // and the one after, so Submit moves on at once
     for (const num of want) {
-      planLoadRec(num).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
+      planLoadRec(num, true).then((rec) => { plan.recs[num] = plan.recs[num] || rec; }, (err) => { if (num === planCurrent()) { plan.msg = `Couldn't read ${num} (${err.message}). Skip it, or close and try again.`; plan.bad = true; } })
         .then(() => { if (num === planCurrent()) planDraw(true); });
     }
   };
@@ -5233,6 +5235,7 @@
   const planClose = () => {
     if (plan.busy) return;   // a save is on its way: its outcome has to be seen
     plan.open = false;
+    hideNoteTip();
     planRoot()?.remove();
     planCover(false);
     if (plan.back && plan.back.isConnected) plan.back.focus();
@@ -5261,9 +5264,11 @@
     return s;
   };
   // Search as you type; the pick is only kept in the draft. An emptied box clears the field.
-  const planRef = (f, label, value, name, onPick) => {
+  const planRef = (f, label, link, onPick) => {
+    const name = link.name;
     const box = px("div", "spm-pl-ref"), input = px("input", "spm-input"), list = px("div", "spm-pl-opts");
-    input.type = "text"; input.value = name; input.placeholder = "Search…"; input.autocomplete = "off";
+    input.type = "text"; input.value = name; input.placeholder = f === "assigned_to" || f === "product" ? "Search…" : f === "theme" ? "Number or name…" : "Number or description…";
+    hoverTip(input, () => { if (shown && link.lines.length) showListTip(input, shown, link.lines); }); input.autocomplete = "off";
     input.setAttribute("aria-label", label); input.setAttribute("role", "combobox"); input.setAttribute("aria-expanded", "false"); list.setAttribute("role", "listbox");
     let shown = name, opts = [], at = -1, timer = 0, seq = 0;
     const draw = () => {
@@ -5272,7 +5277,7 @@
       input.setAttribute("aria-expanded", String(opts.length > 0));
     };
     const shut = () => { clearTimeout(timer); seq++; opts = []; at = -1; draw(); };
-    const pick = (o) => { shown = o.label; input.value = shown; onPick(o.value, o.label); shut(); };
+    const pick = (o) => { shown = o.name || o.label; link = { lines: o.number ? [`Number: ${o.number}`] : [] }; input.value = shown; onPick(o.value, { name: shown, lines: link.lines }); shut(); };
     input.addEventListener("input", () => {
       clearTimeout(timer);
       const my = ++seq, q = input.value.trim();
@@ -5303,7 +5308,10 @@
       const next = (plan.next[plan.sprint] || []).map((s, i) => ({ value: s.id, label: i ? s.name : `${s.name} (next)` }));
       return planSelect(name, who === "copy" ? [cur, ...next] : [...next, cur, { value: "", label: "No sprint" }], into[f], (v) => { set(v); planDraw(); });
     }
-    if (kind === "ref") return planRef(f, name, into[f], d.names[`${who}.${f}`] !== undefined ? d.names[`${who}.${f}`] : uvDisp(rec[f]), (v, n) => { d.names[`${who}.${f}`] = n; set(v); });
+    if (kind === "ref") {
+      const known = d.names[`${who}.${f}`] || (uvVal(rec[f]) && UV_LINKS[f] ? uvLink(rec, f) : { name: uvDisp(rec[f]), lines: [] });
+      return planRef(f, name, known, (v, link) => { d.names[`${who}.${f}`] = link; set(v); });
+    }
     const input = px(kind === "number" ? "input" : "textarea", "spm-input");
     if (kind === "number") { input.type = "number"; input.step = "any"; input.min = "0"; input.dataset.points = who; }
     input.value = into[f];
@@ -5383,6 +5391,7 @@
   function planDraw(focus) {
     const root = planRoot();
     if (!root || !plan.open) return;
+    hideNoteTip();
     const num = planCurrent(), box = px("div", "spm-pl-box");
     const scroll = (root.querySelector(".spm-pl-body") || {}).scrollTop || 0;
     box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Plan the sprint"); box.tabIndex = -1;
