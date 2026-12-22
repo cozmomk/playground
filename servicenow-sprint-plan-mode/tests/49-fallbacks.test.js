@@ -105,6 +105,8 @@ module.exports = async (check) => {
     await h.page.route(/rm_story\?sysparm_limit=1/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: [Object.fromEntries(
       ["number", "short_description", "state", "story_points", "sprint", "assigned_to", "assignment_group", "work_notes", "enhancement", "theme", "product", "project"].map((f) => [f, "SECRET"]))] }) }));
     await h.page.route(/rm_sprint\?sysparm_limit=1/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ result: [{ short_description: "a", start_date: "b", end_date: "c", state: "d", assignment_group: "e" }] }) }));
+    // as the live board does: a closed card view stays in the page, nearly empty
+    await h.board().evaluate(() => { const m = document.createElement("div"); m.className = "vtb-card-details-modal modal"; m.style.display = "none"; document.body.appendChild(m); });
     await h.page.click("#sn-spm-gear");
     let text = await run();
     check("page check: all found on a healthy board", /✓ All \d+ found/.test(text), text);

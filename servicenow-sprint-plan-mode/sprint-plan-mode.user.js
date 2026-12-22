@@ -1209,7 +1209,7 @@
         part("Card footers", n("li.vtb-card .vtb-card-component-meta-wrapper"), "card styles");
       }
       part("Column headers", n("li.v-lane-header-item"), "column totals");
-      const modal = document.querySelector(".vtb-card-details-modal");
+      const modal = openCardView();
       if (modal) for (const [name, sel, use] of [["Story view: number", ".modal-header .modal-title a", "all of the story view"], ["Story view: description", ".vtb-card-details-description", "Summary tab"],
         ["Story view: activity", ".sn-stream", "tabs and dots"], ["Story view: side panel", ".sn-aside-wrapper", "story details"]]) part(name, modal.querySelectorAll(sel).length, use);
     }
@@ -4532,6 +4532,8 @@
     modal.querySelectorAll(".spm-cv-more").forEach((e) => e.remove());
     modal.querySelectorAll(".sn-stream").forEach((s) => noteHint(s, ""));
   };
+  // The board keeps a closed card view in the page, so only an open one counts
+  const openCardView = () => document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
   // Back to the board's own card view
   const cardViewOff = (modal) => {
     modal.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty, .spm-cv-relpanel, .spm-cv-sum, .spm-uv-side, .spm-uv-panels, .spm-uv-crit, .spm-uv-ttl").forEach((n) => n.remove());
@@ -4545,7 +4547,7 @@
     cardViewOff(m);
   });
   const cardView = () => {
-    const modal = document.querySelector(".vtb-card-details-modal.in, .vtb-card-details-modal[style*='block']");
+    const modal = openCardView();
     document.querySelectorAll(".spm-cv-facts, .spm-cv-tabs, .spm-cv-empty").forEach((n) => { if (!modal || !modal.contains(n)) n.remove(); });
     if (!modal) { if (cvNotesFor && cvNotesFor.seen) cvNotesFor = null; return; }
     // All fields / Board card: a switch in the top bar, both views named, beside the board's arrows
