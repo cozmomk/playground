@@ -504,6 +504,11 @@ function attach(page, db, log) {
       return json({});
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
+    // a team's sprints, newest first (the key facts strip's list); db.teamSprints: [{ sys_id, short_description, start_date, end_date }]
+    if (p === "/api/now/table/rm_sprint" && /^assignment_group=\w+\^ORDERBYDESCstart_date$/.test(u.searchParams.get("sysparm_query") || "")) {
+      (log.sprintLists = log.sprintLists || []).push(u.searchParams.get("sysparm_query"));
+      return json([...(db.teamSprints || [])].sort((x, y) => (x.start_date < y.start_date ? 1 : -1)));
+    }
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
     if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});
     return route.fulfill({ status: 404, body: "not mocked: " + p });
