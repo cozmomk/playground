@@ -530,8 +530,8 @@
       .spm-uv-crit .spm-uv-gh{display:flex;align-items:baseline}
       .spm-cv-story .vtb-card-details-description :is(.sn-focus-textarea-toggle,a.btn-link){display:none !important}
       div.spm-uv-crit .spm-uv-val.spm-uv-text > span{white-space:pre-wrap;overflow:visible;text-overflow:clip}
-      .spm-cv-story .record-inputs:not(:focus-within):has(textarea:placeholder-shown) textarea{box-sizing:border-box;height:32px !important;min-height:0 !important;padding-top:5px !important;padding-bottom:5px !important}
-      .spm-cv-story .record-inputs:not(:focus-within):has(textarea:placeholder-shown) :is(.sn-controls,.sn-stream-input-decorator){display:none !important}
+      .spm-cv-story .record-inputs:has(textarea:placeholder-shown:not(:focus)) textarea{box-sizing:border-box;height:32px !important;min-height:0 !important;padding-top:5px !important;padding-bottom:5px !important}
+      .spm-cv-story .record-inputs:has(textarea:placeholder-shown:not(:focus)) :is(.sn-controls,.sn-stream-input-decorator){display:none !important}
       .spm-cv-sum{font-size:13px;margin:0 var(--spm-gut, 16px) 16px}
       .spm-cv-act{padding:4px 0;color:color-mix(in srgb, currentColor 68%, transparent);display:flex;gap:12px;align-items:baseline}
       .spm-cv-actwhat{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4041,7 +4041,9 @@
     // the board's "9h ago" (written twice in the page, short then long); the date and time without it
     const ago = (/^(.*?(?:ago|now))/i.exec(plainText(li.querySelector(".date-timeago time")?.textContent)) || [])[1] || when;
     const text = rec ? "" : entryText(li.querySelector(".sn-card-component_summary"));
-    const rows = rec ? [...rec.querySelectorAll("li")].map((r) => [...r.querySelectorAll(".sn-widget-list-table-cell")].map((c) => plainText(entryText(c)))).filter((r) => r[0]) : [];
+    // a value's parts ("Ready", "was", "Draft") are elements with no space between them
+    const cell = (c) => (c.children.length ? [...c.children].map((x) => plainText(entryText(x))).filter(Boolean).join(" ") : plainText(c.textContent));
+    const rows = rec ? [...rec.querySelectorAll("li")].map((r) => [...r.querySelectorAll(".sn-widget-list-table-cell")].map(cell)).filter((r) => r[0]) : [];
     return { kind: rec ? "change" : AUTO_NOTE.test(text) ? "auto" : "comment", by: plainText(li.querySelector(".sn-card-component-createdby")?.textContent), when, ago, text, rows };
   };
   // The three newest; when none is a comment, the latest comment as well, however old
@@ -4078,12 +4080,12 @@
       row.append(head, Object.assign(mk(document, "div", e.text), { className: "spm-cv-cmttext" }), all);
       return row;
     }
-    const line = e.kind === "auto" ? e.text : e.rows.slice(0, 2).map(([f, v]) => (v ? `${f}: ${v}` : `${f} changed`)).join(", ") + (e.rows.length > 2 ? ` and ${e.rows.length - 2} more` : "");
+    const cut = (s, n) => (s.length > n ? `${s.slice(0, n).trimEnd()}…` : s);
+    const line = e.kind === "auto" ? e.text : e.rows.slice(0, 2).map(([f, v]) => (v ? `${f}: ${cut(v, 48)}` : `${f} changed`)).join(", ") + (e.rows.length > 2 ? ` and ${e.rows.length - 2} more` : "");
     const what = mk(document, "span", line || "Changed"); what.className = "spm-cv-actwhat";
     const who = mk(document, "span", [e.by, e.ago].filter(Boolean).join(" · ")); who.className = "spm-cv-actwho";
     row.append(what, who);
-    const cut = (s) => (s.length > 120 ? `${s.slice(0, 120).trimEnd()}…` : s);
-    hoverTip(what, () => showListTip(what, [e.by, e.when].filter(Boolean).join(", ") || "Change", e.rows.length ? e.rows.map(([f, v]) => cut(v ? `${f}: ${v}` : f)) : [e.text]));
+    hoverTip(what, () => showListTip(what, [e.by, e.when].filter(Boolean).join(", ") || "Change", e.rows.length ? e.rows.map(([f, v]) => cut(v ? `${f}: ${v}` : f, 120)) : [e.text]));
     return row;
   };
   const num1 = (n) => String(Math.round(n * 10) / 10);
@@ -4211,6 +4213,7 @@
     const room = Math.min(scroller.clientHeight, innerHeight - Math.max(0, from));
     const key = () => [num, room, at(), aim.className, texts.map((x) => `${x.k}${x.el.textContent.length}/${x.el.clientWidth}/${sumOpen[x.k] ? 1 : 0}`).join()].join("|");
     if (box.dataset.fit === key()) return;
+    if (box.dataset.fit && modal.querySelector(".record-inputs textarea:focus")) return;   // nothing moves while a comment is being typed
     for (const x of texts) {
       x.el.classList.remove("spm-cv-clamp"); x.el.style.removeProperty("-webkit-line-clamp");
       const cs = getComputedStyle(x.el); x.lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;

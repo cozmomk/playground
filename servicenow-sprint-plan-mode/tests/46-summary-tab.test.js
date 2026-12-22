@@ -39,11 +39,11 @@ const view = (b) => b.evaluate(() => { const s = document.querySelector(".sn-str
 module.exports = (check) => Promise.all([
   // Long texts, and no comment among the three newest entries
   run(check, { story: { ac: `<p>${LONG.join("</p><p>")}</p>`, sprints: ["BA 2026-09-07", "BA 2026-09-21", "BA 2026-10-05"] }, extra: { storyDesc: LONG.join("<br>"),
-    activity: [C(20, "State", "Work in progress"), N(19, "Kim Kay", "Checklist item added: Write the spec"), C(18, "Sprint", "BA 2026-10-05"), C(17, "Points", "5"), N(16, "Ann Lee", `<sn-html-content-wrapper content="<p>Vendor <b>confirmed</b>\r<br/>the date</p>"></sn-html-content-wrapper>`), N(10, "Kim Kay", "Started")],
+    activity: [C(20, "State", "Work in progress</span><span>was</span><span>Draft"), N(19, "Kim Kay", "Checklist item added: Write the spec"), C(18, "Sprint", "BA 2026-10-05"), C(17, "Points", "5"), N(16, "Ann Lee", `<sn-html-content-wrapper content="<p>Vendor <b>confirmed</b>\r<br/>the date</p>"></sn-html-content-wrapper>`), N(10, "Kim Kay", "Started")],
     progress: { "enhancement=E1": [["Complete", 6, 30], ["Work in progress", 2, 8], ["Draft", 1, 2], ["Cancelled", 4, 50]], "assigned_to=U1^sprint=S1": [["Complete", 1, 3], ["Ready", 1, 5]] },
     openStories: { "enhancement=E1": [["S1", "5"], ["S2", "3"], ["", ""]] } } }, async (h, b) => {
     const a = await acts(b);
-    check("the three newest entries, then the latest comment as a fourth, skipping the change between", a.length === 4 && /^change\|State: Work in progress/.test(a[0]) && /^auto\|Checklist item added/.test(a[1]) && /^change\|Sprint/.test(a[2]) && /^comment\|Ann Lee.*Vendor confirmed\nthe date/s.test(a[3]), a);
+    check("the three newest entries, then the latest comment as a fourth, skipping the change between", a.length === 4 && /^change\|State: Work in progress was DraftKim Kay/.test(a[0]) && /^auto\|Checklist item added/.test(a[1]) && /^change\|Sprint/.test(a[2]) && /^comment\|Ann Lee.*Vendor confirmed\nthe date/s.test(a[3]), a);
     check("the fourth is labelled", await b.evaluate(() => document.querySelector(".spm-cv-cmt").previousElementSibling.textContent === "Latest comment"));
     const v = await view(b);
     check("long description and criteria: the start of the latest comment is in view without scrolling", v.peek >= 18 && v.scrolled === 0, v);
