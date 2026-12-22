@@ -4956,6 +4956,9 @@
       #sn-spm-plan .spm-pl-box{outline:0;display:flex;flex-direction:column;width:760px;max-width:100%;max-height:100%;background:#fff;color:${C.text};border-radius:8px;box-shadow:0 12px 40px rgba(3,45,66,.35);overflow:hidden}
       #sn-spm-plan button,#sn-spm-plan input,#sn-spm-plan select,#sn-spm-plan textarea{font-family:inherit;font-size:14px;margin:0}
       #sn-spm-plan button.spm-btn,#sn-spm-plan .spm-pl-head select{font-size:13px}
+      /* fields: light grey under the pointer, white with the accent border while editing */
+      #sn-spm-plan .spm-input{border-radius:4px}#sn-spm-plan .spm-input:hover:not(:disabled):not(:focus){background:#f4f6f8}
+      #sn-spm-plan .spm-input:focus{background:#fff;border-color:#278efc}
       #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
       .spm-pl-head{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid ${C.line};font-size:13px}
       .spm-pl-head select{width:auto;max-width:240px}
