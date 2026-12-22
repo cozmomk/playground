@@ -38,7 +38,7 @@ const view = (b) => b.evaluate(() => { const s = document.querySelector(".sn-str
 module.exports = (check) => Promise.all([
   // Long texts, and no comment among the three newest entries
   run(check, { story: { ac: `<p>${LONG.join("</p><p>")}</p>`, sprints: ["BA 2026-09-07", "BA 2026-09-21", "BA 2026-10-05"] }, extra: { storyDesc: LONG.join("<br>"),
-    activity: [C(20, "State", "Work in progress"), N(19, "Kim Kay", "Checklist item added: Write the spec"), C(18, "Sprint", "BA 2026-10-05"), C(17, "Points", "5"), N(16, "Ann Lee", `<sn-html-content-wrapper content="<p>Vendor <b>confirmed</b><br>the date</p>"></sn-html-content-wrapper>`), N(10, "Kim Kay", "Started")],
+    activity: [C(20, "State", "Work in progress"), N(19, "Kim Kay", "Checklist item added: Write the spec"), C(18, "Sprint", "BA 2026-10-05"), C(17, "Points", "5"), N(16, "Ann Lee", `<sn-html-content-wrapper content="<p>Vendor <b>confirmed</b>\r<br/>the date</p>"></sn-html-content-wrapper>`), N(10, "Kim Kay", "Started")],
     progress: { "enhancement=E1": [["Complete", 6, 30], ["Work in progress", 2, 8], ["Draft", 1, 2], ["Cancelled", 4, 50]], "assigned_to=U1^sprint=S1": [["Complete", 1, 3], ["Ready", 1, 5]] },
     openStories: { "enhancement=E1": [["S1", "5"], ["S2", "3"], ["", ""]] } } }, async (h, b) => {
     const a = await acts(b);
@@ -76,10 +76,14 @@ module.exports = (check) => Promise.all([
     check("on Work notes the box has its own hint again", (await box()).hint === "" && await b.evaluate(() => !document.querySelector(".spm-cv-sum")), await box());
   }),
   // A comment among the three: no fourth. Short texts: shown whole
-  run(check, { story: { ac: "Done when it works", project: "" }, extra: { progressDenied: true, activity: [C(20, "State", "Work in progress"), N(19, "Ann Lee", "Looks good"), C(18, "Points", "5"), N(10, "Kim Kay", "Started")] } }, async (h, b) => {
+  run(check, { story: { ac: "Done when it works", project: "" }, extra: { progressDenied: true, activity: [C(20, "State", "Work in progress"), N(19, "Ann Lee", LONG.join("<br>")), C(18, "Points", "5"), N(10, "Kim Kay", "Started")] } }, async (h, b) => {
     const a = await acts(b), v = await view(b);
     check("a comment among the three newest: no fourth", a.length === 3 && /^comment\|Ann Lee/.test(a[1]), a);
-    check("short texts are whole, with nothing to open", !v.more.length, v);
+    check("short texts are whole; only the long comment has a link, to the Work notes tab", v.more.join() === "Read all", v);
+    await b.click(".spm-cv-cmt .spm-cv-more");
+    check("Read all opens Work notes", await b.evaluate(() => document.querySelector(".spm-cv-tab[aria-pressed='true']").dataset.k === "notes"));
+    await b.click(".spm-cv-tab[data-k='story']");
+    await h.wait(300);
     check("progress refused: the tile says so", await b.evaluate(() => /Couldn't be read here/.test(document.querySelector("[data-stat='enhancement']").textContent)));
   }),
   // A small window

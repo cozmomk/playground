@@ -3803,7 +3803,7 @@
     const html = el.outerHTML, known = entryTexts.get(el);
     if (known && known.html === html) return known.text;
     const parse = (h) => new DOMParser().parseFromString(h, "text/html"), doc = parse(html);
-    for (const w of doc.querySelectorAll("sn-html-content-wrapper[content]")) w.replaceWith(...parse(w.getAttribute("content")).body.childNodes);
+    for (const w of doc.querySelectorAll("sn-html-content-wrapper[content]")) w.replaceWith(...parse(w.getAttribute("content").replace(/\s*[\r\n]\s*(<br)|(<br\s*\/?>)\s*[\r\n]\s*/gi, "$1$2")).body.childNodes);   // a line break and its <br> are one
     const text = htmlToText(doc.body.innerHTML).split("\n").map((l) => l.replace(/\s+/g, " ").trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
     entryTexts.set(el, { html, text });
     return text;
@@ -4177,8 +4177,8 @@
         const head = Object.assign(mk(document, "div", "Latest comment"), { className: "spm-cv-sumhead" }); head.setAttribute("role", "presentation");
         return [head, row];
       }));
-      for (const c of acts.querySelectorAll(".spm-cv-cmttext")) c.nextElementSibling.hidden = c.scrollHeight <= c.clientHeight + 1;
     }
+    for (const c of acts.querySelectorAll(".spm-cv-cmttext")) { const whole = c.scrollHeight <= c.clientHeight + 1; if (c.nextElementSibling.hidden !== whole) c.nextElementSibling.hidden = whole; }
     if (info && info.id) {
       if (!uvData[info.id]) fetchDetails(info.id);   // with Story details off, nothing else reads them
       const tiles = drawStats(info), now = tiles.map((t) => t.outerHTML).join("");
