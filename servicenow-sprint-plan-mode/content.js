@@ -528,6 +528,7 @@
       .vtb-card-details-description > .spm-cv-more{display:block}.vtb-card-details-description > .spm-cv-more[hidden]{display:none}
       .spm-uv-on .vtb-card-details-description > .spm-cv-more{position:absolute;top:14px;right:var(--spm-gut)}
       .spm-uv-crit .spm-uv-gh{display:flex;align-items:baseline}
+      .spm-cv-story .vtb-card-details-description :is(.sn-focus-textarea-toggle,a.btn-link){display:none !important}
       div.spm-uv-crit .spm-uv-val.spm-uv-text > span{white-space:pre-wrap;overflow:visible;text-overflow:clip}
       .spm-cv-story .record-inputs:not(:focus-within):has(textarea:placeholder-shown) textarea{box-sizing:border-box;height:32px !important;min-height:0 !important;padding-top:5px !important;padding-bottom:5px !important}
       .spm-cv-story .record-inputs:not(:focus-within):has(textarea:placeholder-shown) :is(.sn-controls,.sn-stream-input-decorator){display:none !important}
@@ -4191,6 +4192,9 @@
   const SUM_MAX = 8, SUM_PEEK = 56;
   const fitSummary = (modal, box, desc, num) => {
     if (sumOpen.num !== num) sumOpen = { num };
+    // The board cuts a long description itself, behind its own "Show more...": opened once, so there is one way to open it
+    const native = desc && desc.querySelector("a.btn-link");
+    if (native && /more/i.test(native.textContent) && box.dataset.whole !== num) { box.dataset.whole = num; native.click(); }
     const scroller = (() => { for (let e = desc; e && e !== modal; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) return e; return modal; })();
     const texts = [];
     const crit = modal.querySelector(".spm-uv-crit:not([hidden])");
@@ -4228,6 +4232,8 @@
       x.more.setAttribute("aria-expanded", String(!!sumOpen[x.k]));
       x.more.setAttribute("aria-label", `${x.more.textContent} of the ${x.k === "desc" ? "description" : "acceptance criteria"}`);
     }
+    const d = texts.find((x) => x.k === "desc"), line = modal.querySelector(".spm-cv-tabs");   // "Show all" ends where the tabs' line does
+    if (d && !d.more.hidden && line) { d.more.style.marginRight = ""; const by = d.more.getBoundingClientRect().right - line.getBoundingClientRect().right; if (by > 0.5) d.more.style.marginRight = `${by}px`; }
     box.dataset.fit = key();
   };
   const summaryOff = (modal) => {

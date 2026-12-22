@@ -21,6 +21,7 @@ const run = async (check, { story, extra, height = 749 }, body) => {
     const b = h.board();
     await h.until(() => b.evaluate(() => !!document.querySelector("[id='STRY0000001_id'] .spm-sk-num")), 8000, "card");
     await b.evaluate(() => { window.cardDetailsOn = true; });
+    await b.evaluate((t) => { window.descWhole = t; }, db.storyDesc || "");
     await b.click("[id='STRY0000001_id'] .spm-sk-num");
     await h.until(() => b.evaluate(() => !!document.querySelector(".spm-cv-stat .spm-cv-statmain") || !!document.querySelector(".spm-cv-stat")), 6000, "summary").catch(() => {});
     await h.wait(1500);
@@ -87,8 +88,12 @@ module.exports = (check) => Promise.all([
     check("progress refused: the tile says so", await b.evaluate(() => /Couldn't be read here/.test(document.querySelector("[data-stat='enhancement']").textContent)));
   }),
   // A small window
-  run(check, { height: 560, story: { ac: LONG.join("<br>") }, extra: { storyDesc: LONG.join("<br>"), activity: [N(20, "Ann Lee", "Looks good")] } }, async (h, b) => {
-    const v = await view(b); check("a small window: the latest comment still shows", v.peek >= 18, v); }),
+  run(check, { height: 560, story: { ac: LONG.join("<br>") }, extra: { storyDesc: LONG.join("<br>"), descCut: 300, activity: [N(20, "Ann Lee", "Looks good")] } }, async (h, b) => {
+    const v = await view(b); check("a small window: the latest comment still shows", v.peek >= 18, v);
+    await b.click(".vtb-card-details-description > .spm-cv-more");
+    await h.wait(700);
+    const o = await view(b);
+    check("the board's own Show more is opened for you: one Show all, with the whole text behind it", o.desc === 30 && await b.evaluate(() => !document.querySelector(".vtb-card-details-description .btn-link").getClientRects().length), o); }),
   // Never a comment
   run(check, { story: { journal: null }, extra: { activity: [C(20, "State", "Draft")] } }, async (h, b) => {
     check("no comment ever: the box asks for the first one", await b.evaluate(() => document.querySelector("#activity-stream-textarea").placeholder === "Write the first comment (work note)…") && (await acts(b)).length === 1, await acts(b)); })

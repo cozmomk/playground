@@ -198,7 +198,7 @@ function boardPage(db) {
       '<h4 class="modal-title"><a>' + n + '</a></h4></header>' +
       '<div class="modal-body clearfix" style="display:flex"><div class="sn-stream-wrapper" style="flex:1;padding:12px 16px">' +
       '<div class="vtb-card-details-title"><form><label>' + title + '</label></form></div>' +
-      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>${db.storyDesc || "What this story is for."}</span></div></div>' +
+      '<div class="vtb-card-details-description"><div class="sn-focus-textarea-value"><span>${db.descCut ? db.storyDesc.slice(0, db.descCut) + "..." : db.storyDesc || "What this story is for."}</span></div>${db.descCut ? '<div class="sn-focus-textarea-toggle"><a class="btn-link" onclick="this.closest(&quot;.vtb-card-details-description&quot;).querySelector(&quot;.sn-focus-textarea-value > span&quot;).innerHTML = window.descWhole; this.textContent = &quot;Show less&quot;">Show more...</a></div>' : ""}</div>' +
       '<div class="vtb-card-details-stream"><div class="sn-stream"><div class="record-inputs"><form><div class="comment-box container-fluid">' +
       '<div class="form-group"><div><div class="sn-stream-textarea-container"><textarea id="activity-stream-textarea" aria-label="Work notes (Internal Only)" style="width:100%"></textarea></div></div></div>' +
       '<div class="sn-controls"><div><span class="pull-right" style="float:right"><button class="btn btn-default activity-submit">Post</button></span></div></div></div></form></div><div class="record-inputs-pad"></div>' +
