@@ -17,6 +17,7 @@ const SPRINTS = {
   S2: { sys_id: "S2", short_description: "BA 2026-10-19", start_date: "2026-10-19 08:00:00", assignment_group: "G" }
 };
 const ENHANCEMENTS = { E1: { number: "ENHC0001001", short_description: "Reliance reconciliation" } };
+const EPICS = { EP1: { number: "EPIC0002001", short_description: "Payments epic" } };
 const THEMES = { T1: "Admin Time", T2: "Ops Improvements" };
 const PRODUCTS = { P1: "HRMS" };
 const USERS = { U1: "Kim Kay", U2: "Ann Lee" };
@@ -349,6 +350,17 @@ function attach(page, db, log) {
       if (db.likeBlocked && /LIKE/.test(u.searchParams.get("sysparm_query") || "")) return json([]);
       return json(table === "cmdb_model" ? [{ sys_id: "M1", name: "Facilities app" }] : [{ sys_id: "PH1", number: "PRJTASK0001", short_description: "Executing" }]);
     }
+    // Enhancements and epics: number, short description, whole number or keyword (whole words only)
+    if (["/api/now/table/rm_enhancement", "/api/now/table/rm_epic"].includes(p)) {
+      const table = p.split("/").pop(), q = u.searchParams.get("sysparm_query") || "";
+      (log.searches = log.searches || []).push({ table, q });
+      const rows = Object.entries(table === "rm_epic" ? EPICS : ENHANCEMENTS).map(([sys_id, r]) => ({ sys_id, ...r }));
+      const like = (/numberLIKE([^^]*)/.exec(q) || [])[1], eq = (/number=([^^]*)/.exec(q) || [])[1], kw = (/123TEXTQUERY321=([^^]*)/.exec(q) || [])[1];
+      if (like !== undefined) return json(db.likeBlocked ? [] : rows.filter((r) => `${r.number} ${r.short_description}`.toLowerCase().includes(like.toLowerCase())));
+      if (eq !== undefined) return json(rows.filter((r) => r.number === eq));
+      if (kw !== undefined) return json(rows.filter((r) => `${r.number} ${r.short_description}`.toLowerCase().split(" ").includes(kw.toLowerCase())));
+      return json(rows.slice(0, 1));
+    }
     if (p === "/api/now/table/scrum_theme") {
       (log.searches = log.searches || []).push({ table: "scrum_theme", q: u.searchParams.get("sysparm_query") || "" });
       return json([{ sys_id: "T1", number: "THM001", short_description: "Theme one" }]);
@@ -400,12 +412,23 @@ function attach(page, db, log) {
       // db.dropFields: fields the instance doesn't return (renamed, removed, or no access)
       return json(nums.filter((n) => db[n] && !db[n].deleted).map((n) => { const r = row(n, db[n]); for (const f of db.dropFields || []) delete r[f]; return r; }));
     }
+    // The planning queue: creating the copy, with everything in one POST (db.createDenied: refused)
+    if (p === "/api/now/table/rm_story" && req.method() === "POST") {
+      const b = JSON.parse(req.postData() || "{}");
+      (log.creates = log.creates || []).push(b);
+      if (db.createDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
+      const num = `STRY000${next++}`;
+      db[num] = { sd: b.short_description, state: b.state, pts: b.story_points, sprint: b.sprint, theme: b.theme, product: b.product, project: b.project, enhancement: b.enhancement, copyOf: "queue" };
+      return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ result: { sys_id: `${num}_id`, number: num, state: b.state } }) });
+    }
     if (p.startsWith("/api/now/table/rm_story/")) {
       const n = p.split("/").pop().replace("_id", "");
       if (!db[n] || db[n].deleted) return json(null, 404);
       if (req.method() === "PATCH") {
         const body = JSON.parse(req.postData() || "{}");
+        if (db.patchDenied) return route.fulfill({ status: 403, contentType: "application/json", body: '{"error":{"message":"denied"}}' });
         log.patches.push({ n, body });
+        db[n].mod = (db[n].mod || 0) + 1;
         if (body.story_points !== undefined) db[n].pts = body.story_points;
         const names = { U1: "Kim Kay", U2: "Ann Lee", U7: "Rob Briggs" };
         for (const [k, v] of Object.entries(body)) if (!["story_points", "work_notes"].includes(k))
@@ -421,13 +444,17 @@ function attach(page, db, log) {
         const r = db[n], uv = r.uv || {}, e = ENHANCEMENTS[r.enhancement], pr = PROJECTS[r.project];
         const pick = (f, v, dsp) => (f in uv ? allField(uv[f].v, uv[f].d) : allField(v, dsp));
         const users = USERS, who = r.assignee || "U1";
-        return json({ state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
+        const ep = EPICS[(uv.epic || {}).v || r.epic], en = ENHANCEMENTS[(uv.enhancement || {}).v || r.enhancement];
+        const linked = (f, x, more = {}) => (x ? Object.fromEntries(Object.entries({ number: x.number, short_description: x.short_description, ...more }).map(([k, v]) => [`${f}.${k}`, allField(v)])) : {});
+        return json({ ...linked("enhancement", en, { state: "Work in Progress", assigned_to: "Dana Ortiz", description: "Match the ledgers every night" }),
+          ...linked("epic", ep, { state: "Draft" }), ...linked("project", pr, { state: pr && pr.state, project_manager: pr && pr.manager }),
+          ...(r.epic !== undefined ? { epic: pick("epic", r.epic, ep && ep.short_description) } : {}), state: pick("state", r.state, (STATES.find(([v]) => v === (uv.state ? uv.state.v : r.state)) || [])[1]), story_points: pick("story_points", r.pts, r.pts),
           sprint: pick("sprint", r.sprint, (SPRINTS[r.sprint] || {}).short_description), release: pick("release", "", ""),
           assigned_to: pick("assigned_to", who, users[who]), assignment_group: pick("assignment_group", "G1", db.group || "Business Applications"), opened_by: allField("U2", "Ann Lee"),
           enhancement: pick("enhancement", r.enhancement, e && e.number), project: pick("project", r.project, pr && pr.short_description), project_phase: pick("project_phase", "", ""),
           blocked: pick("blocked", "false", "false"), blocked_reason: pick("blocked_reason", "", ""), demand: pick("demand", "", ""), defect: pick("defect", "", ""), original_task: allField("", ""),
           theme: pick("theme", r.theme, THEMES[r.theme]), product: pick("product", r.product, PRODUCTS[r.product]),
-          acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), short_description: pick("short_description", r.sd, r.sd), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance)
+          acceptance_criteria: pick("acceptance_criteria", r.ac || "", r.ac || ""), short_description: pick("short_description", r.sd, r.sd), sys_created_on: allField(ago(r.createdDays || 30)) });   // (no epic field on this instance, unless the test gives the story one)
       }
       if (/^enhancement,epic(,|$)/.test(u.searchParams.get("sysparm_fields") || "")) {   // the Related tab: what this story belongs to, with its details
         (log.related = log.related || []).push({ story: n, fields: u.searchParams.get("sysparm_fields") });
@@ -453,6 +480,12 @@ function attach(page, db, log) {
         return json({ work_notes: db[n].journal ? "2026-02-02 09:15:00 - Kim Kay (Work notes (Internal Only))\nVendor confirmed the date.\nSecond line.\n\n2026-01-20 11:00:00 - Ann Lee (Work notes (Internal Only))\nOlder note\n\n" : "" });
       }
       const r = row(n, db[n]);
+      if (!u.searchParams.get("sysparm_fields")) {   // the whole record (the planning queue)
+        const x = db[n], uv = x.uv || {};
+        Object.assign(r, { short_description: allField(x.sd), description: allField(x.desc !== undefined ? x.desc : "details"), acceptance_criteria: allField(x.ac || "<p>Works</p>"),
+          assignment_group: allField("G", "Business Applications"), release: allField(""), blocked: allField("false"), sys_mod_count: allField(String(x.mod || 0)), work_notes: allField(""), top_task: allField(`${n}_id`), u_team: allField("BA") });
+        for (const [k, w] of Object.entries(uv)) r[k] = allField(w.v, w.d);
+      }
       return json(u.searchParams.get("sysparm_display_value") === "all" ? r : flat(r));
     }
     // Work-note counts: the Aggregate API, or the Table API when that's refused (db.statsDenied)
@@ -504,10 +537,15 @@ function attach(page, db, log) {
       return json({});
     }
     if (p === "/api/now/table/rm_sprint/S1") return json(db.sprintCapacity ? { ...SPRINTS.S1, number: "SPRNT0010001", capacity: String(db.sprintCapacity) } : SPRINTS.S1);
-    // a team's sprints, newest first (the key facts strip's list); db.teamSprints: [{ sys_id, short_description, start_date, end_date }]
-    if (p === "/api/now/table/rm_sprint" && /^assignment_group=\w+\^ORDERBYDESCstart_date$/.test(u.searchParams.get("sysparm_query") || "")) {
-      (log.sprintLists = log.sprintLists || []).push(u.searchParams.get("sysparm_query"));
-      return json([...(db.teamSprints || [])].sort((x, y) => (x.start_date < y.start_date ? 1 : -1)));
+    // the board's own sprints, by id (the planning queue); db.sprints: more or other sprints
+    if (p === "/api/now/table/rm_sprint" && /^sys_idIN/.test(u.searchParams.get("sysparm_query") || "")) {
+      const ids = u.searchParams.get("sysparm_query").slice(8).split("^")[0].split(",");
+      return json(Object.values({ ...SPRINTS, ...db.sprints }).filter((s) => ids.includes(s.sys_id)).sort((a, b) => a.start_date < b.start_date ? -1 : 1)
+        .map((s) => ({ state: allField("x", ""), ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, allField(v)])) })));
+    }
+    if (p === "/api/now/table/rm_sprint" && u.searchParams.get("sysparm_limit") === "12") {
+      const after = (/start_date>([^^]+)/.exec(u.searchParams.get("sysparm_query") || "") || [])[1] || "";
+      return json(Object.values({ ...SPRINTS, ...db.sprints }).filter((s) => s.start_date > after).sort((a, b) => a.start_date < b.start_date ? -1 : 1));
     }
     if (p === "/api/now/table/rm_sprint") return json([SPRINTS.S2]);
     if (p.startsWith("/api/now/table/rm_enhancement/")) return json(ENHANCEMENTS[p.split("/").pop()] || {});

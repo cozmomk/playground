@@ -7,11 +7,11 @@ const { seedDb } = require("./lib/mock");
 const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 19).replace("T", " ");
 const seed = () => {
   const db = seedDb();
-  Object.defineProperty(db, "teamSprints", { value: [
+  Object.defineProperty(db, "sprints", { value: Object.fromEntries([
     { sys_id: "N3", short_description: "Sprint in four weeks", start_date: day(28), end_date: day(42) },
     { sys_id: "OLD", short_description: "Finished sprint", start_date: day(-30), end_date: day(-16) },
     { sys_id: "N1", short_description: "Sprint now", start_date: day(-3), end_date: day(11) },
-    { sys_id: "N2", short_description: "Sprint in two weeks", start_date: day(12), end_date: day(26) }] });
+    { sys_id: "N2", short_description: "Sprint in two weeks", start_date: day(12), end_date: day(26) }].map((x) => [x.sys_id, { ...x, assignment_group: "G" }])) });
   return db;
 };
 const STRIP = ".vtb-card-details-modal .spm-cv-facts";
@@ -54,7 +54,6 @@ module.exports = async (check) => {
     const opts = await b.evaluate((s) => [...document.querySelectorAll(`${s} select option`)].map((o) => o.textContent), STRIP);
     check("the sprint is a list: the story's own, then the team's unfinished sprints, soonest first, then the search",
       opts.join("|") === "BA 2026-10-05|Sprint now|Sprint in two weeks|Sprint in four weeks|Search all sprints…", opts);
-    check("asked for one team's sprints", (h.log.sprintLists || []).join() === "assignment_group=G^ORDERBYDESCstart_date", h.log.sprintLists);
     await h.wait(1500);
     check("the open list survives the script's passes", await b.evaluate((s) => !!document.querySelector(`${s} select`), STRIP));
     for (let k = 0; k < 2; k++) if (await b.$(`${STRIP} select`)) { await b.press(`${STRIP} select`, "Escape"); await h.wait(200); }   // the browser's open list takes the first
