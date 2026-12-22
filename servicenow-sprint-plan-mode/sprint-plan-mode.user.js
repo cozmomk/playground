@@ -6240,6 +6240,7 @@
       plan.info = Object.fromEntries(plan.stories.map((n) => [n, { ...cardInfo[n] }]));   // the board refreshes its own copy while this is open
       plan.closed = Object.fromEntries(findCards().filter(({ num, card }) => { const s = (cardInfo[num] || {}).stateLabel || ""; return isShown(card) && CFG.noRolloverStates.test(s) && !CFG.skipStates.test(s); })
         .map(({ num }) => [num, { ...cardInfo[num] }]));
+      plan.copies = findCards().filter(({ num, card }) => cardInfo[num] && isShown(card) && isCopyCard(card) && !CFG.noRolloverStates.test(cardInfo[num].stateLabel || "")).map(({ num }) => ({ ...cardInfo[num] }));
       plan.sprints = await planLoadSprints(plan.stories);
       if (!plan.open) return;
       await planSetSprint(planPickSprint(plan.sprints));
@@ -6545,7 +6546,8 @@
     fill.style.width = `${done / all * 100}%`;
     track.append(fill);
     row.append(track, px("span", "", active ? points : "✓ No points left active"));
-    row.title = `${planSprintName(plan.sprint)}, stories shown on this board: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on`;
+    const copies = (plan.copies || []).filter((i) => i.sprint === plan.sprint), more = +copies.reduce((sum, i) => sum + (Number(i.points) || 0), 0).toFixed(2);
+    row.title = `${planSprintName(plan.sprint)}, stories shown on this board: ${done} points completed, ${active} still active. The bar is full when every active point is completed or moved on.${copies.length ? ` Not in the queue or the bar: ${copies.length} unfinished "Copy of" ${copies.length === 1 ? "story" : "stories"} (${more} points).` : ""}`;
     return row;
   };
   function planDraw(focus) {

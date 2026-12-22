@@ -14,7 +14,8 @@ const seed = () => {
     STRY0000013: s("Also worked on", "2", "5", { lane: "B" }),
     STRY0000014: s("Finished", "3", "2", { lane: "B" }),
     STRY0000015: s("Filtered out", "2", "2", { hidden: true }),
-    STRY0000016: s("Later sprint", "2", "1", { sprint: "S2" })
+    STRY0000016: s("Later sprint", "2", "1", { sprint: "S2" }),
+    STRY0000017: s("Copy of Worked on", "1", "4")
   });
   // not listed as stories by the board
   Object.defineProperty(db, "sprints", { enumerable: false, writable: true, value: { S3: { sys_id: "S3", short_description: "BA 2026-11-02", start_date: "2026-11-02 08:00:00", assignment_group: "G" },
@@ -50,6 +51,7 @@ module.exports = async (check) => {
     check("nothing is written by opening it", writes() === 0);
     const bar = () => B().evaluate(() => { const t = document.querySelector(".spm-pl-track"); return t && `${document.querySelector(".spm-pl-bar").innerText.trim()} | ${t.getAttribute("aria-valuenow")}% | ${Math.round(parseFloat(document.querySelector(".spm-pl-fill").style.width))}%`; });
     check("the bar: points still active in this sprint, of all its points shown on the board", (await bar()) === "16 points still active | 11% | 11%", await bar());
+    check("an unfinished copy isn't queued or counted; the bar's hover says so", /1 unfinished "Copy of" story \(4 points\)/.test(await B().evaluate(() => document.querySelector(".spm-pl-bar").title)), await B().evaluate(() => document.querySelector(".spm-pl-bar").title));
     const say = () => text(".spm-pl-say");
     check("it says what Submit will do", (await say()) === "BA 2026-10-05 gets credit for 8 points, on a new Complete story. This story continues in BA 2026-10-19 with 8 points.", await say());
     const parts = await B().evaluate(() => [...document.querySelectorAll(".spm-pl-parts > *")].map((n) => n.classList.contains("spm-pl-to") ? n.textContent : n.querySelector("b").innerText));
