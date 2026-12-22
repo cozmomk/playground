@@ -4946,7 +4946,7 @@
     css.id = "sn-spm-plan-style";
     css.textContent = `
       #sn-spm-plan{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(3,45,66,.45);font-size:14px}
-      #sn-spm-plan .spm-pl-box{display:flex;flex-direction:column;width:760px;max-width:100%;max-height:100%;background:#fff;color:${C.text};border-radius:8px;box-shadow:0 12px 40px rgba(3,45,66,.35);overflow:hidden}
+      #sn-spm-plan .spm-pl-box{outline:0;display:flex;flex-direction:column;width:760px;max-width:100%;max-height:100%;background:#fff;color:${C.text};border-radius:8px;box-shadow:0 12px 40px rgba(3,45,66,.35);overflow:hidden}
       #sn-spm-plan button,#sn-spm-plan input,#sn-spm-plan select,#sn-spm-plan textarea{font-family:inherit;font-size:14px;margin:0}
       #sn-spm-plan button.spm-btn,#sn-spm-plan .spm-pl-head select{font-size:13px}
       #sn-spm-plan :is(button,select,a,input):focus-visible{outline:2px solid #278efc;outline-offset:1px}
