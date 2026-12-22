@@ -19,7 +19,7 @@ module.exports = async (check) => {
 
     // ---- story view
     await h.until(() => b.evaluate(() => !!document.querySelector("[id='STRY0000001_id'] .spm-sk-num")), 8000, "card");
-    await b.evaluate(() => { window.cardDetailsOn = true; window.__opened = []; window.open = (u) => { window.__opened.push(u); return {}; }; });
+    await b.evaluate(() => { window.cardDetailsOn = true; window.__opened = []; window.open = (u) => { window.__opened.push(u); return { close: () => { window.__shut = true; } }; }; });
     await b.click("[id='STRY0000001_id'] .spm-sk-num");
     await h.until(() => b.evaluate((c) => !!document.querySelector(`${c} .spm-uv-val`), cell), 5000, "details");
     await h.wait(400);
@@ -78,7 +78,7 @@ module.exports = async (check) => {
     const lines = () => b.evaluate(() => [...document.querySelectorAll(".spm-pl-opts > div")].map((e) => e.textContent));
     await p.turnOn();
     await p.until(() => b.evaluate(() => !!document.querySelector(".spm-pts, .spm-sk-pts, .spm-roll")), 8000, "stories read");
-    await b.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return {}; }; });
+    await b.evaluate(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return { close: () => { window.__shut = true; } }; }; });
     await p.page.click("#sn-spm-plan-btn");
     await p.until(() => b.evaluate((q) => !!document.querySelector(q), box), 6000, "step");
     await b.click(box);
@@ -99,7 +99,7 @@ module.exports = async (check) => {
     const url = await b.evaluate(() => window.__opened[0] || "");
     await b.evaluate((t) => window.reflistPick(t, "T7", "Picked theme"), new URLSearchParams(url.split("?")[1]).get("sysparm_target"));
     await p.until(() => b.evaluate(() => document.querySelector("#sn-spm-plan input[aria-label='Theme']").value === "Picked theme"), 3000, "pick").catch(() => {});
-    check("planning: a pick in ServiceNow's search window fills the field", /^\/scrum_theme_list\.do/.test(url) && await b.evaluate(() => document.querySelector("#sn-spm-plan input[aria-label='Theme']").value) === "Picked theme");
+    check("planning: a pick in ServiceNow's search window fills the field and closes the window", (await b.evaluate(() => window.__shut)) && /^\/scrum_theme_list\.do/.test(url) && await b.evaluate(() => document.querySelector("#sn-spm-plan input[aria-label='Theme']").value) === "Picked theme");
     const sprint = await b.$$eval("#sn-spm-plan select[aria-label^='Sprint']", (l) => l.map((s) => [...s.options].pop().textContent));
     check("planning: the sprint lists offer it too", sprint.filter((x) => x === "Search in ServiceNow…").length > 0, sprint);
     check("planning: no page errors", p.log.errors.length === 0, p.log.errors);

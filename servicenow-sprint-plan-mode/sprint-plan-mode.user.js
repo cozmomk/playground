@@ -3361,13 +3361,14 @@
     if (!W.__spmLookupHook) {
       W.__spmLookupHook = true;
       W.reflistPick = function (t, value) {   // (target, value, display)
-        if (lookupPick && t === lookupPick.target && /^\w+$/.test(String(value || ""))) { const cb = lookupPick.onPick; lookupPick = null; cb(String(value), String(arguments[2] || "")); return; }
+        if (lookupPick && t === lookupPick.target && /^\w+$/.test(String(value || ""))) { const { onPick: cb, win } = lookupPick; lookupPick = null; try { win.close(); } catch {} cb(String(value), String(arguments[2] || "")); return; }
         if (typeof prev === "function") return prev.apply(this, arguments);
       };
     }
     const q = new URLSearchParams({ sysparm_target: target, sysparm_target_value: "", sysparm_reference: table, sysparm_nameofstack: "reflist",
       sysparm_clear_stack: "true", sysparm_view: "sys_ref_list", sysparm_query: where || "" });
-    return !!W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
+    lookupPick.win = W.open(`/${table}_list.do?${q}`, "spm_lookup", "width=900,height=600,resizable=yes,scrollbars=yes");
+    return !!lookupPick.win;
   };
   const POPUP_BLOCKED = "The browser blocked ServiceNow's search window. Allow pop-ups for this site and try again.";
   // A record picked or created in ServiceNow's own windows, as the lists here show it
@@ -6801,7 +6802,7 @@
     let board = null;
     try { const p = window.__spmPlan; board = p && p.win && !p.win.closed && p.win.document.querySelector("li.vtb-card") ? p : null; } catch {}
     let covered = false;
-    try { covered = !!board && !!board.win.document.getElementById("sn-spm-plan"); } catch {}
+    try { covered = !!board && !!board.win.document.querySelector("#sn-spm-plan,#sn-spm-new"); } catch {}
     if (!covered) planCover(false);   // e.g. the board was left with the dialog open
     let b = document.getElementById("sn-spm-plan-btn");
     if (!board || !isOn()) { b?.remove(); return; }
