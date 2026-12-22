@@ -6856,7 +6856,7 @@
       drawShort("");
       shortList(plan.info[num], f, UV_TABLES[f], plan.recs[num]).catch(() => []).then((l) => { short = l; if (open && seq === my) drawShort(""); });
     };
-    input.addEventListener("mousedown", () => { if (document.activeElement !== input) setTimeout(() => input.select()); });   // so typing replaces the name
+    input.addEventListener("mousedown", () => { if (document.activeElement !== input) input.addEventListener("click", () => input.select(), { once: true }); });   // so typing replaces the name; not on a timer, which could catch the first letter typed
     input.addEventListener("click", show);
     input.addEventListener("input", () => {
       show(); clearTimeout(timer);
