@@ -10,6 +10,7 @@ module.exports = async (check) => {
   Object.assign(db, { STRY0000011: s("Wrong fields"), STRY0000012: s("The next one") });
   for (const [k, value] of Object.entries({
     recents: { theme: ["T3", "T2"] }, used: { theme: ["T4", "T1"] },
+    models: [[["M1", "Kahua: costs"], ["M2", "Kahua: documents"]], [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ["S" + n, "Kahua"])].map((l) => l.map(([sys_id, name]) => ({ sys_id, name }))),
     rows: { scrum_theme: [["T1", "Admin Time"], ["T2", "Ops Improvements"], ["T3", "Mobile"], ["T4", "Reporting"]].map(([sys_id, name]) => ({ sys_id, name, number: "THM" + sys_id, short_description: "", active: "true" })) }
   })) Object.defineProperty(db, k, { value });
   const h = await start({ seed: db, settings: { cardStyle: "metric", plan_theme: true, plan_enhancement: true, plan_project: true, plan_product: true, plan_description: true } });
@@ -58,6 +59,13 @@ module.exports = async (check) => {
       check(`${l}: the list and the search open in full view`, click && await inView(), await lines());
       await h.page.keyboard.press("Escape");
     }
+
+    await b.click(box("Product"));
+    await h.page.keyboard.type("kahua");
+    await h.wait(700);
+    const prod = await lines();
+    check("Product: applications come before the software inventory's entries", prod.slice(0, 3).join("|") === "Kahua: costs|Kahua: documents|Kahua" && prod.length === 8, prod);
+    await h.page.keyboard.press("Escape");
 
     await b.click(box("Theme"));
     await ready();

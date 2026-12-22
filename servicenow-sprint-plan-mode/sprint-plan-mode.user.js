@@ -3287,6 +3287,13 @@
   // condition on a field a table doesn't have can be ignored by the instance and match everything.
   // where: an extra condition
   const refSearch = (table, q, where) => {
+    // Products share their table with the software inventory, whose many same-named entries would fill
+    // the list: applications first, the rest only in the places left
+    if (table === "cmdb_model" && !where) {
+      const app = "cmdb_application_product_model";
+      return refSearch(table, q, `sys_class_name=${app}`).then((apps) => apps.length >= 8 ? apps :
+        refSearch(table, q, `sys_class_name!=${app}`).then((rest) => [...apps, ...rest.filter((x) => !apps.some((y) => y.value === x.value))].slice(0, 8), (err) => { if (apps.length) return apps; throw err; }));
+    }
     const t = q.replace(/[\^=]/g, " ").trim();
     const named = /^(sys_user|sys_user_group)$/.test(table);
     const probe = named ? Promise.resolve(["name"]) : searchFields[table] ? Promise.resolve(searchFields[table]) :
